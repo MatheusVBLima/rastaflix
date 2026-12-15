@@ -30,7 +30,7 @@ export type EnemyArchetypeId =
   | "zkug"
   | "morango";
 
-export type PickupKind = "xp_small" | "xp_medium" | "xp_big" | "redbull" | "magnet" | "fechar_live";
+export type PickupKind = "chest" | "xp_small" | "xp_medium" | "xp_big" | "redbull" | "magnet" | "fechar_live";
 
 export interface MapDefinition {
   readonly id: MapId;
@@ -103,7 +103,7 @@ export interface EnemyArchetypeDefinition {
 }
 
 export interface UpgradeChoice {
-  readonly kind: "weapon" | "passive";
+  readonly kind: "weapon" | "passive" | "evolution";
   readonly id: WeaponId | PassiveId;
   readonly name: string;
   readonly tagline: string;
@@ -116,7 +116,8 @@ export interface UpgradeChoice {
 }
 
 export interface EquippedSlotSnapshot {
-  readonly id: string;
+  readonly evolved?: boolean;
+  readonly id: WeaponId | PassiveId;
   readonly name: string;
   readonly shortName: string;
   readonly level: number;
@@ -153,7 +154,7 @@ export interface DamageNumberSnapshot {
 export interface MinimapMarker {
   readonly nx: number; // -1..1 relativo ao mapa
   readonly nz: number; // -1..1 relativo ao mapa
-  readonly kind: "landmark" | "redbull" | "boss" | "portal";
+  readonly kind: "chest" | "landmark" | "redbull" | "boss" | "portal";
   readonly label?: string;
 }
 
@@ -211,6 +212,12 @@ export interface HudSnapshot {
   readonly damageNumbers: DamageNumberSnapshot[];
   readonly summary: RunSummary | null;
   readonly seed: number;
+  readonly treasure: { label: string; distance: number; angle: number } | null;
+  readonly combo: number;
+  readonly comboRemaining: number;
+  readonly hurt: number;
+  readonly music: number;
+  readonly effects: number;
   readonly enemyCount: number;
   readonly quality: QualityLevel;
   readonly muted: boolean;

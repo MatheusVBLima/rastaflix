@@ -1,4 +1,6 @@
 import * as THREE from "three";
+import { dressSquare, keepArenaVisible } from "./scenery";
+import { surface } from "./pavement";
 import type { SeededRng } from "./rng";
 import type { MapId } from "./types";
 import type { ObstacleCollider, SharedAssetLibrary } from "./models";
@@ -15,6 +17,8 @@ export interface BuiltMapScene {
   readonly obstacles: ObstacleCollider[];
   readonly landmarks: MapLandmark[];
   readonly update: (visualTime: number, dt: number) => void;
+  /** Objetos animados em `update` (as cópias do bloco copiam o transform deles). */
+  readonly animated: THREE.Object3D[];
   readonly disposables: Array<{ dispose: () => void }>;
 }
 
@@ -29,6 +33,32 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
+export function createSkyTexture(sky: number, fog: number) {
+  const [canvas, ctx] = makeCanvas(1024, 512);
+  const gradient = ctx.createLinearGradient(0, 0, 0, 128);
+  gradient.addColorStop(0, "#" + new THREE.Color(sky).getHexString());
+  gradient.addColorStop(1, "#" + new THREE.Color(fog).lerp(new THREE.Color(0xfff1d5), 0.46).getHexString());
+  ctx.fillStyle = gradient;
+  ctx.fillRect(0, 0, 1024, 512);
+  for (const [x, y, size] of [[150, 54, 20], [360, 30, 19], [567, 49, 21], [862, 68, 29], [952, 25, 12]]) {
+    ctx.fillStyle = "#fff8e678";
+    ctx.beginPath();
+    for (let i = -3; i <= 3; i++) {
+      const r = size * (1.1 - Math.abs(i) * 0.21);
+      ctx.moveTo(x + i * size * 0.8 + r, y);
+      ctx.ellipse(x + i * size * 0.8, y, r * 1.6, r * (i % 2 ? 0.49 : 0.74), 0, 0, Math.PI * 2);
+    }
+    ctx.fill();
+  }
+  return finalizeTexture(canvas);
+}
+
+function cityPattern(ctx: CanvasRenderingContext2D, kind: Parameters<typeof surface>[0]) {
+  const pattern = ctx.createPattern(surface(kind), "repeat")!;
+  pattern.setTransform(new DOMMatrix().scale(0.17));
+  return pattern;
+}
+
 function finalizeTexture(canvas: HTMLCanvasElement, repeat = 1): THREE.CanvasTexture {
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
@@ -41,44 +71,142 @@ function finalizeTexture(canvas: HTMLCanvasElement, repeat = 1): THREE.CanvasTex
   return tex;
 }
 
+// ============================================================================
+// MUNDO INFINITO: cada fase é um bloco WORLD_TILE x WORLD_TILE que se repete
+// em todas as direções (estilo Mad Forest). O bairro feito à mão fica no
+// centro do bloco e os arredores procedurais preenchem o resto.
+// ============================================================================
+
+// A borda fica além dos morros do Rio (até 161 m). Menos terreno vazio entre bairros.
+export const WORLD_TILE = 352;
+const TILE_HALF = WORLD_TILE / 2;
+/** Faixa perto da emenda do bloco sem obstáculos, pra colisão não falhar na borda. */
+const TILE_EDGE_MARGIN = 8;
+/** Raio do bairro central feito à mão; os arredores começam depois disso. */
+const DISTRICT_R = 122;
+
+type OutskirtsTheme = "praia" | "serra" | "mata" | "parque" | "colonial";
+
+function createOutskirtsTexture(theme: OutskirtsTheme) {
+  const kind = theme === "praia" ? "sand" : theme === "colonial" ? "basalt" : theme === "parque" ? "park" : "grass";
+  return finalizeTexture(surface(kind), WORLD_TILE / 16);
+}
+
+/**
+ * Chão dos arredores (cobre o bloco inteiro, abaixo do chão do bairro) +
+ * árvores e pedras espalhadas fora do bairro central.
+ */
+function addOutskirts(
+  group: THREE.Group,
+  disposables: Array<{ dispose: () => void }>,
+  obstacles: ObstacleCollider[],
+  lib: SharedAssetLibrary,
+  rng: SeededRng,
+  theme: OutskirtsTheme
+): void {
+  const tex = createOutskirtsTexture(theme);
+  const geo = new THREE.PlaneGeometry(WORLD_TILE, WORLD_TILE);
+  const mat = new THREE.MeshStandardMaterial({ map: tex, roughness: 0.92 });
+  const ground = new THREE.Mesh(geo, mat);
+  ground.rotation.x = -Math.PI / 2;
+  ground.position.y = -0.03;
+  ground.receiveShadow = true;
+  group.add(ground);
+  disposables.push(tex, geo, mat);
+
+  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
+  const rockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.92 });
+  const crownColors: Record<OutskirtsTheme, number[]> = {
+    praia: [0x15803d, 0x16a34a],
+    serra: [0xfacc15, 0xc026d3, 0x3f6212],
+    mata: [0x166534, 0x14532d, 0x15803d],
+    parque: [0x14532d, 0x166534],
+    colonial: [0x166534, 0x15803d],
+  };
+  const crownMats = crownColors[theme].map(
+    (c) => new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 })
+  );
+  disposables.push(trunkMat, rockMat, ...crownMats);
+
+  const addTree = (x: number, z: number) => {
+    const tree = new THREE.Group();
+    tree.position.set(x, 0, z);
+    const crownMat = crownMats[Math.floor(rng.next() * crownMats.length)]!;
+    if (theme === "parque") {
+      // Araucária: tronco alto + copa em guarda-chuva
+      const h = rng.range(8, 11);
+      const trunk = new THREE.Mesh(lib.cylinderUnit, trunkMat);
+      trunk.scale.set(0.55, h, 0.55);
+      trunk.position.y = h / 2;
+      tree.add(trunk);
+      const crown = new THREE.Mesh(lib.coneUnit, crownMat);
+      crown.scale.set(7.2, 1.8, 7.2);
+      crown.position.y = h + 0.4;
+      crown.castShadow = true;
+      tree.add(crown);
+    } else if (theme === "praia" || theme === "colonial") {
+      tree.name = "palm";
+      tree.rotation.y = x + z;
+      tree.scale.setScalar(rng.range(0.94, 1.32));
+    } else {
+      // Árvore de copa redonda (ipês na serra, mata atlântica no Rio)
+      const trunk = new THREE.Mesh(lib.cylinderUnit, trunkMat);
+      trunk.scale.set(0.6, 3.8, 0.6);
+      trunk.position.y = 1.9;
+      tree.add(trunk);
+      const crown = new THREE.Mesh(lib.dodecahedron, crownMat);
+      crown.scale.setScalar(rng.range(4.2, 5.4));
+      crown.position.y = 4.6;
+      crown.castShadow = true;
+      tree.add(crown);
+    }
+    group.add(tree);
+  };
+
+  const addRock = (x: number, z: number, r: number) => {
+    const rock = new THREE.Mesh(lib.dodecahedron, rockMat);
+    rock.scale.set(r * 2.6, r * 1.7, r * 2.4);
+    rock.position.set(x, r * 0.45, z);
+    rock.rotation.y = rng.range(0, Math.PI);
+    rock.castShadow = true;
+    group.add(rock);
+  };
+
+  const placed = obstacles.map((o) => ({ x: o.x, z: o.z, r: o.radius }));
+  const limit = TILE_HALF - TILE_EDGE_MARGIN;
+  let count = 0;
+  for (let attempt = 0; attempt < 1400 && count < 90; attempt++) {
+    const x = rng.range(-limit, limit);
+    const z = rng.range(-limit, limit);
+    if (Math.hypot(x, z) < DISTRICT_R) continue;
+    const isRock = rng.next() < 0.28;
+    const r = isRock ? rng.range(1.4, 2.6) : 1.0;
+    if (placed.some((p) => Math.hypot(p.x - x, p.z - z) < p.r + r + 7)) continue;
+    if (isRock) addRock(x, z, r);
+    else addTree(x, z);
+    placed.push({ x, z, r });
+    obstacles.push({ x, z, radius: r });
+    count++;
+  }
+}
+
 /** Constrói a cena 3D completa de qualquer uma das 5 fases. */
 export function buildMapScene(
   mapId: MapId,
   lib: SharedAssetLibrary,
   rng: SeededRng
 ): BuiltMapScene {
-  switch (mapId) {
-    case "ilha_avo_romeno":
-      return buildIlhaAvoRomenoMap(lib, rng);
-    case "coronel_fabriciano":
-      return buildCoronelFabricianoMap(lib, rng);
-    case "rio_de_janeiro":
-      return buildRioDeJaneiroMap(lib, rng);
-    case "curitiba":
-      return buildCuritibaMap(lib, rng);
-    case "sao_luis":
-      return buildSaoLuisMap(lib, rng);
-  }
-}
-
-function addPlayableBoundaryRing(
-  group: THREE.Group,
-  disposables: Array<{ dispose: () => void }>,
-  color: number,
-  opacity = 0.25
-): void {
-  const geo = new THREE.RingGeometry(PLAYABLE_R - 0.22, PLAYABLE_R + 0.22, 96);
-  const mat = new THREE.MeshBasicMaterial({
-    color,
-    transparent: true,
-    opacity,
-    side: THREE.DoubleSide,
-  });
-  const ring = new THREE.Mesh(geo, mat);
-  ring.rotation.x = -Math.PI / 2;
-  ring.position.y = 0.04;
-  group.add(ring);
-  disposables.push(geo, mat);
+  const builders = {
+    ilha_avo_romeno: buildIlhaAvoRomenoMap,
+    coronel_fabriciano: buildCoronelFabricianoMap,
+    rio_de_janeiro: buildRioDeJaneiroMap,
+    curitiba: buildCuritibaMap,
+    sao_luis: buildSaoLuisMap,
+  };
+  const scene = builders[mapId](lib, rng);
+  dressSquare(scene, lib);
+  keepArenaVisible(scene.group);
+  return scene;
 }
 
 // ============================================================================
@@ -92,76 +220,32 @@ function buildIlhaAvoRomenoMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMa
   const landmarks: MapLandmark[] = [];
   const flags: THREE.Mesh[] = [];
 
-  // Oceano extenso
-  const oceanGeo = new THREE.PlaneGeometry(520, 520, 16, 16);
-  const oceanMat = new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
-    roughness: 0.28,
-    metalness: 0.14,
-  });
-  const ocean = new THREE.Mesh(oceanGeo, oceanMat);
-  ocean.rotation.x = -Math.PI / 2;
-  ocean.position.y = -0.8;
-  group.add(ocean);
-  disposables.push(oceanGeo, oceanMat);
-
-  // Espuma rasa na costa
-  const foamGeo = new THREE.RingGeometry(VISUAL_R - 1, VISUAL_R + 4.5, 96);
-  const foamMat = new THREE.MeshBasicMaterial({
-    color: 0xbae6fd,
-    transparent: true,
-    opacity: 0.55,
-    side: THREE.DoubleSide,
-  });
-  const foam = new THREE.Mesh(foamGeo, foamMat);
-  foam.rotation.x = -Math.PI / 2;
-  foam.position.y = -0.6;
-  group.add(foam);
-  disposables.push(foamGeo, foamMat);
-
-  // Chão da ilha gigante
-  const [canvas, ctx] = makeCanvas(1024, 1024);
+  const [canvas, ctx] = makeCanvas(2048, 2048);
+  ctx.scale(2, 2);
   const cx = 512;
   const cy = 512;
-  ctx.fillStyle = "#e7c98b";
+  const grass = ctx.createPattern(surface("grass"), "repeat")!;
+  grass.setTransform(new DOMMatrix().scale(0.15));
+  const sand = ctx.createPattern(surface("sand"), "repeat")!;
+  sand.setTransform(new DOMMatrix().scale(0.15));
+  ctx.fillStyle = sand;
   ctx.fillRect(0, 0, 1024, 1024);
-
-  const grassGrad = ctx.createRadialGradient(cx, cy, 40, cx, cy, 445);
-  grassGrad.addColorStop(0, "#4ea854");
-  grassGrad.addColorStop(0.76, "#3f9347");
-  grassGrad.addColorStop(0.92, "#65a34e");
-  grassGrad.addColorStop(1, "#e7c98b");
-  ctx.fillStyle = grassGrad;
+  ctx.fillStyle = grass;
   ctx.beginPath();
-  ctx.arc(cx, cy, 448, 0, Math.PI * 2);
-  ctx.fill();
-
-  // Manchas de grama
-  for (let i = 0; i < 600; i++) {
-    const a = (i * 2.39996) % (Math.PI * 2);
-    const r = Math.sqrt(i / 600) * 410;
-    ctx.fillStyle = i % 2 === 0 ? "rgba(255,255,255,0.04)" : "rgba(15,45,20,0.07)";
-    ctx.beginPath();
-    ctx.arc(cx + Math.cos(a) * r, cy + Math.sin(a) * r, 7 + (i % 13), 0, Math.PI * 2);
-    ctx.fill();
+  for (let i = 0; i < 480; i++) {
+    const a = (i / 480) * Math.PI * 2;
+    const r = 406 + 19 * Math.sin(a * 9) + 11 * Math.sin(a * 16) + 7 * Math.cos(a * 31);
+    ctx.lineTo(cx + Math.cos(a) * r, cy + Math.sin(a) * r);
   }
-
-  // Estradas de terra cruzando a ilha
-  ctx.fillStyle = "rgba(231, 201, 139, 0.56)";
-  ctx.fillRect(cx - 16, cy - 380, 32, 780);
-  ctx.fillRect(cx - 380, cy - 16, 760, 32);
-
-  // Praça central com brasão da Romênia
-  ctx.fillStyle = "#e7c98b";
-  ctx.beginPath();
-  ctx.arc(cx, cy, 52, 0, Math.PI * 2);
+  ctx.closePath();
+  ctx.strokeStyle = "#9ab959";
+  ctx.lineWidth = 14;
+  ctx.stroke();
   ctx.fill();
-  ctx.fillStyle = "rgba(0, 43, 127, 0.6)";
-  ctx.fillRect(cx - 24, cy - 14, 16, 28);
-  ctx.fillStyle = "rgba(252, 209, 22, 0.7)";
-  ctx.fillRect(cx - 8, cy - 14, 16, 28);
-  ctx.fillStyle = "rgba(206, 17, 38, 0.6)";
-  ctx.fillRect(cx + 8, cy - 14, 16, 28);
+  ctx.fillStyle = sand;
+  ctx.fillRect(cx - 14, 80, 28, 864);
+  ctx.fillRect(80, cy - 14, 864, 28);
+  landmarks.push({ x: 0, z: 0, label: "Praça da Romênia" });
 
   // Pista de pouso nordeste
   ctx.save();
@@ -179,40 +263,55 @@ function buildIlhaAvoRomenoMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMa
   ctx.restore();
 
   const groundTex = finalizeTexture(canvas);
-  const islandGeo = new THREE.CylinderGeometry(VISUAL_R, VISUAL_R + 6, 1.8, 72);
-  const sideMat = new THREE.MeshStandardMaterial({ color: 0xd9b372, roughness: 0.9 });
-  const topMat = new THREE.MeshStandardMaterial({ map: groundTex, roughness: 0.88 });
-  const islandMesh = new THREE.Mesh(islandGeo, [sideMat, topMat, sideMat]);
-  islandMesh.position.y = -0.9;
+  const islandGeo = new THREE.PlaneGeometry(VISUAL_R * 2, VISUAL_R * 2);
+  const topMat = new THREE.MeshLambertMaterial({ map: groundTex });
+  const islandMesh = new THREE.Mesh(islandGeo, topMat);
+  islandMesh.rotation.x = -Math.PI / 2;
   islandMesh.receiveShadow = true;
   group.add(islandMesh);
-  disposables.push(groundTex, islandGeo, sideMat, topMat);
+  disposables.push(groundTex, islandGeo, topMat);
 
-  addPlayableBoundaryRing(group, disposables, 0xfef08a, 0.28);
+  // Banco de areia raso ao redor da ilha, atravessável até os coqueirais.
+  const [water, waves] = makeCanvas(512, 256);
+  const sea = waves.createLinearGradient(0, 0, 0, 256);
+  for (const [at, tint] of [[0, "#deb675"], [0.08, "#ffebba"], [0.16, "#6fdacc"],
+    [0.52, "#198db4"], [0.86, "#4bcec8"], [0.96, "#f6edc9"], [1, "#deb675"]] as const) {
+    sea.addColorStop(at, tint);
+  }
+  waves.fillStyle = sea;
+  waves.fillRect(0, 0, 512, 256);
+  for (let i = 0; i < 130; i++) {
+    const x = (i * 83) % 512;
+    const y = 27 + (i * 67) % 213;
+    waves.fillStyle = "#dbffff69";
+    waves.fillRect(x, y, 4 + i % 22, 1 + i % 2);
+  }
+  const waterTex = finalizeTexture(water);
+  waterTex.wrapS = THREE.RepeatWrapping;
+  waterTex.repeat.x = 30;
+  const shoal = new THREE.RingGeometry(98, 117, 180);
+  const uv = shoal.getAttribute("uv");
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (i % 181) / 180, Math.floor(i / 181));
+  const waterMat = new THREE.MeshLambertMaterial({ map: waterTex });
+  const lagoon = new THREE.Mesh(shoal, waterMat);
+  lagoon.rotation.x = -Math.PI / 2;
+  lagoon.position.y = 0.012;
+  lagoon.receiveShadow = true;
+  group.add(lagoon);
+  disposables.push(waterTex, waterMat, shoal);
 
-  // Palmeiras tropicais
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x8b5a2b, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x15803d, roughness: 0.7 });
-  disposables.push(trunkMat, leafMat);
+  // Arredores: praias e coqueirais sem fim em volta da ilha
+  addOutskirts(group, disposables, obstacles, lib, rng, "praia");
+
 
   const addPalm = (x: number, z: number, h: number, collide: boolean) => {
     const palm = new THREE.Group();
+    palm.name = "palm";
     palm.position.set(x, 0, z);
-    const trunk = new THREE.Mesh(lib.cylinderUnit, trunkMat);
-    trunk.scale.set(0.6, h, 0.6);
-    trunk.position.y = h / 2;
-    palm.add(trunk);
-    for (let i = 0; i < 6; i++) {
-      const a = (i / 6) * Math.PI * 2;
-      const frond = new THREE.Mesh(lib.boxUnit, leafMat);
-      frond.scale.set(0.6, 0.12, 3.1);
-      frond.position.set(Math.sin(a) * 1.4, h - 0.1, Math.cos(a) * 1.4);
-      frond.rotation.y = a;
-      frond.rotation.x = 0.35;
-      palm.add(frond);
-    }
+    palm.rotation.y = x + z;
+    palm.scale.setScalar(h / 5);
     group.add(palm);
-    if (collide) obstacles.push({ x, z, radius: 0.9 });
+    if (collide) obstacles.push({ x, z, radius: 0.75 });
   };
 
   for (let i = 0; i < 24; i++) {
@@ -220,13 +319,15 @@ function buildIlhaAvoRomenoMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMa
     const r = 24 + (i % 3) * 24 + rng.range(-5, 5);
     const px = Math.cos(a) * r;
     const pz = Math.sin(a) * r;
+    if (Math.abs(px) < 5 || Math.abs(pz) < 5) continue;
     if (Math.hypot(px - 44, pz + 44) < 18) continue; // pista livre
     if (Math.hypot(px + 52, pz + 48) < 12) continue; // farol livre
     addPalm(px, pz, rng.range(4.8, 6.8), true);
   }
   for (let i = 0; i < 22; i++) {
     const a = (i / 22) * Math.PI * 2;
-    const r = VISUAL_R - 4.5;
+    const r = VISUAL_R - 15.5;
+    if (Math.abs(Math.cos(a)) < 0.06) continue;
     addPalm(Math.cos(a) * r, Math.sin(a) * r, rng.range(5.2, 7.2), false);
   }
 
@@ -307,25 +408,27 @@ function buildIlhaAvoRomenoMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMa
 
   // Landmark 3: Píer de madeira & Baús de Tesouro ao sul
   const woodMat = new THREE.MeshStandardMaterial({ color: 0x78350f, roughness: 0.9 });
-  const goldMat = new THREE.MeshStandardMaterial({ color: 0xfacc15, metalness: 0.7, roughness: 0.25 });
-  disposables.push(woodMat, goldMat);
+  disposables.push(woodMat);
 
   const pier = new THREE.Mesh(lib.boxUnit, woodMat);
   pier.scale.set(6.5, 0.4, 18);
-  pier.position.set(0, 0.05, VISUAL_R - 2);
+  pier.position.set(0, -0.105, VISUAL_R - 2);
+  for (let i = 0; i < 18; i++) {
+    const slat = new THREE.Mesh(lib.boxUnit, woodMat);
+    slat.scale.set(6.66, 0.075, 0.94);
+    slat.position.set(0, 0.116, VISUAL_R - 10.5 + i);
+    group.add(slat);
+    if (i % 4 === 0) for (const x of [-3.28, 3.28]) {
+      const post = new THREE.Mesh(lib.cylinderUnit, woodMat);
+      post.scale.set(0.55, 1.5, 0.55);
+      post.position.set(x, 0.65, slat.position.z);
+      post.castShadow = true;
+      group.add(post);
+    }
+  }
   group.add(pier);
 
-  const chest = new THREE.Mesh(lib.boxUnit, woodMat);
-  chest.scale.set(2.4, 1.5, 1.6);
-  chest.position.set(4.8, 0.75, PLAYABLE_R - 10);
-  chest.castShadow = true;
-  group.add(chest);
-  const trim = new THREE.Mesh(lib.boxUnit, goldMat);
-  trim.scale.set(2.5, 0.3, 1.7);
-  trim.position.set(4.8, 1.05, PLAYABLE_R - 10);
-  group.add(trim);
-  obstacles.push({ x: 4.8, z: PLAYABLE_R - 10, radius: 1.6 });
-  landmarks.push({ x: 0, z: PLAYABLE_R - 8, label: "Píer do Tesouro" });
+  landmarks.push({ x: 0, z: VISUAL_R + 6, label: "Píer do Tesouro" });
 
   return {
     mapId: "ilha_avo_romeno",
@@ -333,8 +436,9 @@ function buildIlhaAvoRomenoMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMa
     obstacles,
     landmarks,
     disposables,
+    animated: flags,
     update: (t) => {
-      ocean.position.y = -0.8 + Math.sin(t * 1.4) * 0.1;
+      waterTex.offset.x = 0.017 * Math.sin(t * 0.8);
       for (let i = 0; i < flags.length; i++) {
         flags[i]!.rotation.y = Math.sin(t * 3.2 + i * 1.2) * 0.25;
       }
@@ -364,7 +468,8 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
   const landmarks: MapLandmark[] = [];
 
   // Terreno urbano de Coronel Fabriciano (Praça da Estação no centro, avenidas e trilhos)
-  const [canvas, ctx] = makeCanvas(1024, 1024);
+  const [canvas, ctx] = makeCanvas(2048, 2048);
+  ctx.scale(2, 2);
   const cx = 512;
   const cy = 512;
   ctx.fillStyle = "#4b5563"; // asfalto urbano
@@ -401,7 +506,7 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
   ctx.setLineDash([]);
 
   // Praça da Estação (grande calçadão central de pedra mineira + trilhos históricos)
-  ctx.fillStyle = "#e2d9c8";
+  ctx.fillStyle = cityPattern(ctx, "stone");
   ctx.beginPath();
   ctx.arc(cx, cy, 118, 0, Math.PI * 2);
   ctx.fill();
@@ -429,7 +534,6 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
   group.add(ground);
   disposables.push(groundTex, groundGeo, groundMat);
 
-  addPlayableBoundaryRing(group, disposables, 0xf59e0b, 0.32);
 
   // Serra dos Cocais & Pedra dos Dois Irmãos cercando o horizonte (fora do limite jogável)
   const hillMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.95 });
@@ -444,6 +548,7 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
     hill.scale.set(42, h, 42);
     hill.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
     group.add(hill);
+    obstacles.push({ x: hill.position.x, z: hill.position.z, radius: 19 });
   }
   // Pedra dos Dois Irmãos no horizonte norte
   for (const ox of [-9, 9]) {
@@ -451,6 +556,7 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
     rock.scale.set(16, 26, 14);
     rock.position.set(ox, 12, -(VISUAL_R + 24));
     group.add(rock);
+    obstacles.push({ x: ox, z: -(VISUAL_R + 24), radius: 6 });
   }
 
   // Materiais arquitetônicos
@@ -595,12 +701,16 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
     obstacles.push({ x: tx, z: tz, radius: 1.0 });
   }
 
+  // Arredores: campos e ipês da serra mineira
+  addOutskirts(group, disposables, obstacles, lib, rng, "serra");
+
   return {
     mapId: "coronel_fabriciano",
     group,
     obstacles,
     landmarks,
     disposables,
+    animated: [orb, sculpture],
     update: (t) => {
       orb.position.y = 4.8 + Math.sin(t * 2.2) * 0.25;
       sculpture.rotation.y = t * 0.35;
@@ -618,52 +728,14 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
   const obstacles: ObstacleCollider[] = [];
   const landmarks: MapLandmark[] = [];
 
-  // Mar de Copacabana ao sul
-  const oceanGeo = new THREE.PlaneGeometry(520, 260);
-  const oceanMat = new THREE.MeshStandardMaterial({
-    color: 0x0284c7,
-    roughness: 0.25,
-    metalness: 0.15,
-  });
-  const ocean = new THREE.Mesh(oceanGeo, oceanMat);
-  ocean.rotation.x = -Math.PI / 2;
-  ocean.position.set(0, -0.5, 165);
-  group.add(ocean);
-  disposables.push(oceanGeo, oceanMat);
-
   // Chão: Praia de Copacabana (sul) + Calçadão de Ondas P&B (meio) + Avenida Atlântica / Lapa (norte)
-  const [canvas, ctx] = makeCanvas(1024, 1024);
-  // Metade norte: asfalto / praça urbana do Rio
-  ctx.fillStyle = "#3f3f46";
-  ctx.fillRect(0, 0, 1024, 520);
-  ctx.strokeStyle = "#facc15";
-  ctx.lineWidth = 4;
-  ctx.setLineDash([22, 16]);
-  ctx.beginPath();
-  ctx.moveTo(0, 460);
-  ctx.lineTo(1024, 460);
-  ctx.stroke();
-  ctx.setLineDash([]);
-
-  // Faixa do icônico Calçadão de Copacabana (ondas preto e branco!)
-  ctx.fillStyle = "#f8fafc";
-  ctx.fillRect(0, 520, 1024, 150);
-  ctx.strokeStyle = "#18181b";
-  ctx.lineWidth = 18;
-  for (let row = 0; row < 3; row++) {
-    const baseY = 550 + row * 45;
-    ctx.beginPath();
-    for (let x = 0; x <= 1024; x += 8) {
-      const y = baseY + Math.sin((x / 1024) * Math.PI * 16) * 14;
-      if (x === 0) ctx.moveTo(x, y);
-      else ctx.lineTo(x, y);
-    }
-    ctx.stroke();
-  }
-
-  // Metade sul: Areia dourada de Copacabana
-  ctx.fillStyle = "#ebd094";
-  ctx.fillRect(0, 670, 1024, 354);
+  const [canvas, ctx] = makeCanvas(2048, 2048);
+  ctx.scale(2, 2);
+  // A faixa inteira do mosaico fica sobre esta base, da avenida à praia.
+  ctx.fillStyle = cityPattern(ctx, "basalt");
+  ctx.fillRect(0, 0, 1024, 512);
+  ctx.fillStyle = cityPattern(ctx, "sand");
+  ctx.fillRect(0, 512, 1024, 512);
 
   const groundTex = finalizeTexture(canvas);
   const groundGeo = new THREE.PlaneGeometry(VISUAL_R * 2.2, VISUAL_R * 2.2);
@@ -674,7 +746,6 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
   group.add(ground);
   disposables.push(groundTex, groundGeo, groundMat);
 
-  addPlayableBoundaryRing(group, disposables, 0x38bdf8, 0.3);
 
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
   const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.75 });
@@ -683,7 +754,7 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
   const redCableMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
   disposables.push(whiteMat, stoneMat, hillMat, rockMat, redCableMat);
 
-  // 1. Arcos da Lapa (ao norte, dentro do mapa!)
+  // Arcos da Lapa, com vãos abobadados entre os pilares.
   const lapaZ = -48;
   const lapaGroup = new THREE.Group();
   lapaGroup.position.set(0, 0, lapaZ);
@@ -700,6 +771,15 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
     pillar.castShadow = true;
     lapaGroup.add(pillar);
     obstacles.push({ x: px, z: lapaZ, radius: 2.0 });
+  }
+  const archGeo = new THREE.TorusGeometry(3.4, 0.96, 8, 22, Math.PI);
+  disposables.push(archGeo);
+  for (let i = -3; i < 3; i++) {
+    const arch = new THREE.Mesh(archGeo, whiteMat);
+    arch.scale.z = 2.1;
+    arch.position.set((i + 0.5) * 7.8, 6.15, 0);
+    arch.castShadow = true;
+    lapaGroup.add(arch);
   }
   group.add(lapaGroup);
   landmarks.push({ x: 0, z: lapaZ, label: "Arcos da Lapa" });
@@ -728,6 +808,7 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
   head.position.y = 55;
   cristoGroup.add(head);
   group.add(cristoGroup);
+  obstacles.push({ x: -48, z: -(VISUAL_R + 30), radius: 27 });
   landmarks.push({ x: -42, z: -PLAYABLE_R + 12, label: "Vista Cristo" });
 
   // 3. Pão de Açúcar + Bondinho animado (horizonte leste)
@@ -746,6 +827,8 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
   bondinho.position.set(-4, 26, 4);
   paoGroup.add(bondinho);
   group.add(paoGroup);
+  obstacles.push({ x: VISUAL_R + 34, z: -4, radius: 19 });
+  obstacles.push({ x: VISUAL_R + 34, z: 36, radius: 15 });
   landmarks.push({ x: PLAYABLE_R - 14, z: 10, label: "Pão de Açúcar" });
 
   // 4. Quiosques e Guarda-sóis na praia de Copacabana
@@ -795,14 +878,17 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
     obstacles.push({ x: ux, z: uz, radius: 0.7 });
   }
 
+  // Arredores: morros de mata atlântica
+  addOutskirts(group, disposables, obstacles, lib, rng, "mata");
+
   return {
     mapId: "rio_de_janeiro",
     group,
     obstacles,
     landmarks,
     disposables,
+    animated: [bondinho],
     update: (t) => {
-      ocean.position.y = -0.5 + Math.sin(t * 1.6) * 0.1;
       bondinho.position.z = 4 + Math.sin(t * 0.55) * 16;
       bondinho.position.y = 26 + Math.sin(t * 0.55) * 4;
     },
@@ -820,21 +906,25 @@ function buildCuritibaMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScen
   const landmarks: MapLandmark[] = [];
 
   // Chão: Parque gramado de Curitiba + canaleta do Biarticulado + calçadão petit-pavé
-  const [canvas, ctx] = makeCanvas(1024, 1024);
-  ctx.fillStyle = "#3f7d4c";
+  const [canvas, ctx] = makeCanvas(2048, 2048);
+  ctx.scale(2, 2);
+  ctx.fillStyle = cityPattern(ctx, "park");
   ctx.fillRect(0, 0, 1024, 1024);
 
   // Calçadões geométricos em petit-pavé paranaense
-  ctx.fillStyle = "#e2e8f0";
-  ctx.fillRect(468, 0, 88, 1024);
-  ctx.fillRect(0, 468, 1024, 88);
+  ctx.fillStyle = cityPattern(ctx, "stone");
+  ctx.fillRect(490, 0, 44, 1024);
+  ctx.fillRect(0, 490, 1024, 44);
 
   // Padrão pinhão estilizado no calçadão
   ctx.fillStyle = "#334155";
   for (let i = 0; i < 1024; i += 44) {
+    if (Math.abs(i - 512) < 110) continue;
     ctx.beginPath();
-    ctx.arc(512, i, 10, 0, Math.PI * 2);
-    ctx.arc(i, 512, 10, 0, Math.PI * 2);
+    ctx.arc(512, i, 5, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(i, 512, 5, 0, Math.PI * 2);
     ctx.fill();
   }
 
@@ -859,7 +949,6 @@ function buildCuritibaMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScen
   group.add(ground);
   disposables.push(groundTex, groundGeo, groundMat);
 
-  addPlayableBoundaryRing(group, disposables, 0x22c55e, 0.3);
 
   const whiteIron = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.4 });
   const glassMat = new THREE.MeshStandardMaterial({
@@ -997,12 +1086,16 @@ function buildCuritibaMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScen
     obstacles.push({ x: ax, z: az, radius: 1.0 });
   }
 
+  // Arredores: parques e araucárias
+  addOutskirts(group, disposables, obstacles, lib, rng, "parque");
+
   return {
     mapId: "curitiba",
     group,
     obstacles,
     landmarks,
     disposables,
+    animated: [],
     update: () => {
       /* cena serena de Curitiba */
     },
@@ -1055,37 +1148,16 @@ function buildSaoLuisMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScene
   const landmarks: MapLandmark[] = [];
   const buntingLines: THREE.Group[] = [];
 
-  // Baía de São Marcos ao fundo (norte/oeste)
-  const bayGeo = new THREE.PlaneGeometry(520, 240);
-  const bayMat = new THREE.MeshStandardMaterial({
-    color: 0x1e3a8a,
-    roughness: 0.25,
-    metalness: 0.2,
-  });
-  const bay = new THREE.Mesh(bayGeo, bayMat);
-  bay.rotation.x = -Math.PI / 2;
-  bay.position.set(0, -0.6, -(VISUAL_R + 95));
-  group.add(bay);
-  disposables.push(bayGeo, bayMat);
-
   // Chão: Paralelepípedos históricos da Praia Grande / Rua Portugal + Praça central do Bumba Meu Boi
-  const [canvas, ctx] = makeCanvas(1024, 1024);
-  ctx.fillStyle = "#57534e";
+  const [canvas, ctx] = makeCanvas(2048, 2048);
+  ctx.scale(2, 2);
+  ctx.fillStyle = cityPattern(ctx, "basalt");
   ctx.fillRect(0, 0, 1024, 1024);
-
-  // Pedras de calçamento colonial
-  for (let y = 0; y < 1024; y += 24) {
-    const offset = (y / 24) % 2 === 0 ? 0 : 14;
-    for (let x = -16; x < 1024; x += 28) {
-      ctx.fillStyle = (x + y) % 5 === 0 ? "#68625c" : "#4f4a45";
-      ctx.fillRect(x + offset, y, 24, 20);
-    }
-  }
 
   // Praça central com estrela colorida do Bumba Meu Boi (arena da Boss Final Morango!)
   const cx = 512;
   const cy = 512;
-  ctx.fillStyle = "#d6c5a3";
+  ctx.fillStyle = cityPattern(ctx, "stone");
   ctx.beginPath();
   ctx.arc(cx, cy, 128, 0, Math.PI * 2);
   ctx.fill();
@@ -1113,7 +1185,6 @@ function buildSaoLuisMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScene
   group.add(ground);
   disposables.push(groundTex, groundGeo, groundMat);
 
-  addPlayableBoundaryRing(group, disposables, 0xf43f5e, 0.36);
 
   // Texturas de casarões de azulejos portugueses (azul, amarelo ocre, verde água, rosa colonial)
   const tileBlue = createAzulejoFacadeTexture("#e0f2fe", "#1d4ed8");
@@ -1218,9 +1289,10 @@ function buildSaoLuisMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScene
   disposables.push(...flagMats);
 
   for (let line = 0; line < 4; line++) {
-    const angle = (line / 4) * Math.PI;
+    const angle = line % 2 ? 0.13 : -0.13;
     const lineGroup = new THREE.Group();
     lineGroup.rotation.y = angle;
+    lineGroup.position.z = (line - 1.5) * 34;
     for (let f = -7; f <= 7; f++) {
       const flag = new THREE.Mesh(lib.coneUnit, flagMats[Math.abs(f + line) % flagMats.length]!);
       flag.rotation.x = Math.PI;
@@ -1230,16 +1302,17 @@ function buildSaoLuisMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScene
       flag.position.set(dist, 9.2 + sag, 0);
       lineGroup.add(flag);
     }
+    const string = new THREE.BufferGeometry().setFromPoints(lineGroup.children.map((flag) =>
+      new THREE.Vector3(flag.position.x, flag.position.y + 0.55, 0)));
+    const cord = new THREE.LineBasicMaterial({ color: 0x62374d });
+    lineGroup.add(new THREE.Line(string, cord));
+    disposables.push(string, cord);
     group.add(lineGroup);
     buntingLines.push(lineGroup);
   }
   landmarks.push({ x: 0, z: 0, label: "Praça Bumba Meu Boi" });
 
-  // Palmeiras de babaçu / coqueiros esparsos no perímetro
-  const trunkMat = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.9 });
-  const leafMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.75 });
-  disposables.push(trunkMat, leafMat);
-
+  // Palmeiras de babaçu no perímetro
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2 + 0.18;
     const r = 74 + rng.range(-5, 6);
@@ -1248,17 +1321,14 @@ function buildSaoLuisMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScene
     if (obstacles.some((o) => Math.hypot(o.x - px, o.z - pz) < o.radius + 6)) continue;
     const palm = new THREE.Group();
     palm.position.set(px, 0, pz);
-    const trunk = new THREE.Mesh(lib.cylinderUnit, trunkMat);
-    trunk.scale.set(0.55, 6.2, 0.55);
-    trunk.position.y = 3.1;
-    palm.add(trunk);
-    const crown = new THREE.Mesh(lib.dodecahedron, leafMat);
-    crown.scale.set(3.8, 2.0, 3.8);
-    crown.position.y = 6.4;
-    palm.add(crown);
+    palm.name = "palm";
+    palm.rotation.y = px;
     group.add(palm);
     obstacles.push({ x: px, z: pz, radius: 1.0 });
   }
+
+  // Arredores: ruas de paralelepípedo e palmeiras do centro histórico
+  addOutskirts(group, disposables, obstacles, lib, rng, "colonial");
 
   return {
     mapId: "sao_luis",
@@ -1266,8 +1336,8 @@ function buildSaoLuisMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMapScene
     obstacles,
     landmarks,
     disposables,
+    animated: buntingLines,
     update: (t) => {
-      bay.position.y = -0.6 + Math.sin(t * 1.3) * 0.08;
       for (let i = 0; i < buntingLines.length; i++) {
         buntingLines[i]!.position.y = Math.sin(t * 2.2 + i) * 0.16;
       }

@@ -12,13 +12,14 @@ import type {
 export const PLAYER_BASE_STATS = {
   maxHp: 110,
   speed: 9.6,
-  pickupRadius: 4.4,
+  pickupRadius: 5.35,
   radius: 0.72,
-  invulnerabilitySec: 0.42,
+  invulnerabilitySec: 0.76,
 } as const;
 
 /**
- * As 5 fases em escala Vampire Survivors (~200x200 unidades cada):
+ * As 5 fases em mundo infinito (bloco que se repete,
+ * ver WORLD_TILE em maps.ts). playableRadius agora é só o raio do bairro central.
  * 1. Ilha do Avô Romeno -> 2. Coronel Fabriciano (MG) -> 3. Rio de Janeiro (RJ)
  * -> 4. Curitiba (PR) -> 5. São Luís (MA) [Boss Final: Morango]
  */
@@ -35,7 +36,7 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     playableRadius: 96,
     difficultyMultiplier: 1.0,
     maxEnemiesBase: 145,
-    bossSpawnSecond: 95,
+    bossSpawnSecond: 300,
     bossArchetypeId: "evangelion",
     bossDisplayName: "Evangelion Guardião",
     bossTitle: "Guardião da Ilha",
@@ -68,7 +69,7 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     playableRadius: 96,
     difficultyMultiplier: 1.28,
     maxEnemiesBase: 165,
-    bossSpawnSecond: 105,
+    bossSpawnSecond: 330,
     bossArchetypeId: "evostt",
     bossDisplayName: "Evostt do Vale do Aço",
     bossTitle: "Chefe de Fabriciano",
@@ -100,7 +101,7 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     playableRadius: 96,
     difficultyMultiplier: 1.55,
     maxEnemiesBase: 185,
-    bossSpawnSecond: 115,
+    bossSpawnSecond: 360,
     bossArchetypeId: "lucas_podolski",
     bossDisplayName: "Lucas Podolski Camisa 10",
     bossTitle: "Chefe da Orla",
@@ -132,7 +133,7 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     playableRadius: 96,
     difficultyMultiplier: 1.85,
     maxEnemiesBase: 200,
-    bossSpawnSecond: 120,
+    bossSpawnSecond: 390,
     bossArchetypeId: "zkug",
     bossDisplayName: "Zkug Overclock",
     bossTitle: "Chefe de Curitiba",
@@ -164,7 +165,7 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     playableRadius: 96,
     difficultyMultiplier: 2.15,
     maxEnemiesBase: 220,
-    bossSpawnSecond: 120,
+    bossSpawnSecond: 420,
     bossArchetypeId: "morango",
     bossDisplayName: "Morango",
     bossTitle: "Boss Final de São Luís",
@@ -203,7 +204,7 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
       "+1 pedra por disparo e +25% de dano.",
       "Pedras maiores com knockback forte e recarga mais rápida.",
       "Lança 3 pedras em leque que atravessam 1 alvo.",
-      "Pedregulho lendário: 4 pedras, perfuração +2 e impacto massivo.",
+      "Lança 4 pedras que atravessam até 2 inimigos.",
     ],
   },
   surto: {
@@ -216,7 +217,7 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
     maxLevel: 5,
     levelDescriptions: [
       "Libera uma onda de surto ao seu redor causando dano em área.",
-      "Aumenta o raio da explosão e +30% de dano.",
+      "O raio sobe para 6,2 m e o dano passa de 29 para 39.",
       "Pulsos mais frequentes com empurrão em toda a área.",
       "Raio expandido + dano crítico aumentado.",
       "Surto máximo: explosão gigante de alta frequência ao redor.",
@@ -233,9 +234,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
     levelDescriptions: [
       "Dispara um cone sonoro grave na direção do inimigo mais próximo.",
       "Cone mais largo e empurrão bem mais forte.",
-      "Alcance maior e +35% de dano sísmico.",
+      "Mais alcance e 47 de dano sísmico.",
       "Gera eco duplo (frente e costas) em cada disparo.",
-      "Grave ensurdecedor: anel duplo devastador com recarga curta.",
+      "Ondas mais largas com alcance de 20 metros e recarga de 1,4 s.",
     ],
   },
   professor_maconha: {
@@ -265,9 +266,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
     levelDescriptions: [
       "Faz cair 2 meteoros de tempero mineiro ao redor causando explosão.",
       "Cai 3 impactos de tempero com área maior.",
-      "Aumenta dano em +40% e cai mais rápido.",
-      "Chuva de 4 impactos concentrados sobre aglomerados.",
-      "Tempestade de Sazon: 6 impactos gigantes em sequência.",
+      "Cada impacto passa a causar 52 de dano.",
+      "A chuva ganha um quarto impacto.",
+      "Tempestade de Sazon com 6 impactos em sequência.",
     ],
   },
   esculacho: {
@@ -314,11 +315,11 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
     color: "#2563eb",
     maxLevel: 5,
     levelDescriptions: [
-      "+25 HP máximo e +0.7 HP/s de regeneração.",
-      "+50 HP máximo e +1.4 HP/s de regeneração.",
-      "+75 HP máximo e +2.1 HP/s de regeneração.",
-      "+100 HP máximo e +2.8 HP/s de regeneração.",
-      "+125 HP máximo e +3.5 HP/s de regeneração.",
+      "+25 HP máximo e +0.4 HP/s de regeneração.",
+      "+50 HP máximo e +0.8 HP/s de regeneração.",
+      "+75 HP máximo e +1.2 HP/s de regeneração.",
+      "+100 HP máximo e +1.6 HP/s de regeneração.",
+      "+125 HP máximo e +2.0 HP/s de regeneração.",
     ],
   },
   ima_xp: {
@@ -353,6 +354,18 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
   },
 };
 
+export const EVOLUTION_LIMIT = 2;
+export const PASSIVE_REQUIRED = 2;
+
+export const EVOLUTIONS: Record<WeaponId, { passive: PassiveId; name: string; effect: string }> = {
+  pedra: { passive: "velocidade_rasta", name: "Avalanche", effect: "Dispara 6 pedras em leque. Cada uma atravessa até 4 inimigos." },
+  surto: { passive: "estoque_redbull", name: "Surto Duplo", effect: "Um segundo pulso explode após 0,45 s com metade do dano." },
+  engrossar_voz: { passive: "hype_live", name: "Coro da Live", effect: "A voz também atinge os dois lados do Ovelhera." },
+  professor_maconha: { passive: "ima_xp", name: "Recreio", effect: "A primeira nuvem acompanha o Ovelhera e retarda perseguidores." },
+  chuva_tempero: { passive: "hype_live", name: "Tempero em Dobro", effect: "Mais 3 impactos por chuva, com explosões 25% maiores." },
+  esculacho: { passive: "velocidade_rasta", name: "Sem Freio", effect: "Os orbes saltam até 7 vezes e viajam 40% mais rápido." },
+};
+
 export const PASSIVE_LIST: readonly PassiveDefinition[] = Object.values(PASSIVE_DEFINITIONS);
 
 /**
@@ -365,8 +378,8 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDefinition
     isBoss: false,
     role: "chaser",
     baseHp: 22,
-    speed: 4.55,
-    damage: 10,
+    speed: 3.88,
+    damage: 8,
     radius: 0.65,
     xpValue: 2,
     scoreValue: 25,
@@ -463,5 +476,8 @@ export const COMMON_ENEMY_IDS: readonly EnemyArchetypeId[] = [
 
 /** Curva de XP necessária por nível (ritmo estilo Vampire Survivors). */
 export function xpRequiredForLevel(level: number): number {
-  return Math.round(7 + (level - 1) * 6 + Math.pow(Math.max(0, level - 1), 1.36) * 2.0);
+  // Curva mais íngreme (inspirada no Vampire Survivors: custo cresce de forma linear+ a cada nível).
+  // As primeiras duas escolhas chegam cedo para que o jogador monte sua combinação.
+  const progress = Math.max(0, level - 1);
+  return Math.round(8 + progress * 6 + progress ** 1.5 * 2.6 + Math.max(0, progress - 14) ** 2 * 1.58);
 }

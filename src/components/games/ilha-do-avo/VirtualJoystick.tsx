@@ -86,7 +86,7 @@ export function VirtualJoystick({ onMove, disabled }: VirtualJoystickProps) {
       onLostPointerCapture={() => {
         if (pointerIdRef.current !== null) reset();
       }}
-      className="relative flex size-28 select-none items-center justify-center rounded-full border-2 border-white/25 bg-black/35 backdrop-blur-sm md:hidden"
+      className="relative flex size-28 select-none items-center justify-center rounded-full border-2 border-white/25 bg-black/35 backdrop-blur-sm md:hidden [@media(any-pointer:coarse)]:flex!"
     >
       <div className="pointer-events-none size-14 rounded-full border border-white/15" />
       <div
