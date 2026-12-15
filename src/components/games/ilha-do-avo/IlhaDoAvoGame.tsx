@@ -223,12 +223,14 @@ export function IlhaDoAvoGame() {
   const hpPct = hud ? Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100)) : 100;
   const xpPct = hud ? Math.max(0, Math.min(100, (hud.xp / Math.max(1, hud.xpToNext)) * 100)) : 0;
   const activeMapDef = MAP_DEFINITIONS[hud?.mapId ?? selectedMap];
+  const promptAudio = hud?.phase === "title" && hud.needsAudioGesture && !hud.muted && hud.music > 0;
 
   return (
     <div className="space-y-10">
       {/* Arena 3D + HUD */}
       <div
         ref={stageRef}
+        onClick={() => engineRef.current?.enableTitleAudio()}
         className={cn(
           "@container relative overflow-hidden border bg-black shadow-2xl select-none",
           isFullscreen
@@ -566,11 +568,16 @@ export function IlhaDoAvoGame() {
               )}
               <button
                 type="button"
-                aria-label={hud?.muted ? "Ativar som" : "Silenciar som"}
-                onClick={() => engineRef.current?.toggleMute()}
-                className="grid size-10 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950"
+                aria-label={promptAudio ? "Ativar música" : hud?.muted ? "Ativar som" : "Silenciar som"}
+                onClick={(event) => {
+                  event.stopPropagation();
+                  if (promptAudio) engineRef.current?.enableTitleAudio();
+                  else engineRef.current?.toggleMute();
+                }}
+                className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/65 px-2 text-xs font-bold hover:bg-slate-950"
               >
-                {hud?.muted ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                {hud?.muted || promptAudio ? <VolumeX size={18} /> : <Volume2 size={18} />}
+                {promptAudio && <span>Ativar música</span>}
               </button>
               <button
                 type="button"

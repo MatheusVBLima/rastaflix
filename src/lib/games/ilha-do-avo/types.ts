@@ -221,6 +221,7 @@ export interface HudSnapshot {
   readonly enemyCount: number;
   readonly quality: QualityLevel;
   readonly muted: boolean;
+  readonly needsAudioGesture: boolean;
 }
 
 export const GAME_SLUG = "ilha-do-avo-romeno";

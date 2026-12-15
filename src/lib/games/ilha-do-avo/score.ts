@@ -10,6 +10,22 @@ const E: Chord = [40, 59, 62, 68];
 const verse = [Am, G, F, G, Am, Dm, F, E];
 const bridge = [C, G, Dm, Am, F, C, Dm, E];
 const chase = [Am, Am, F, E, Dm, F, E, E];
+
+// Menu em dó maior, com acordes de sétima e uma resposta mais baixa na segunda volta.
+const menuChords: Chord[] = [
+  [36, 59, 64, 67], [33, 60, 64, 67], [38, 60, 65, 69], [31, 59, 62, 65],
+  [40, 59, 62, 67], [33, 60, 64, 67], [29, 60, 64, 69], [31, 59, 62, 65],
+];
+const menuMelody: [step: number, note: number, beats: number][][] = [
+  [[0, 76, 1.3], [3, 79, 1], [6, 81, 1.5], [12, 79, 1.2]],
+  [[2, 76, 1.8], [8, 72, 1.6]],
+  [[0, 74, 1.3], [3, 77, 1], [6, 81, 1.5], [11, 79, 1], [14, 77, 1]],
+  [[2, 74, 1.6], [8, 71, 1], [11, 72, 1], [14, 74, 1]],
+  [[0, 76, 1.4], [6, 79, 1.6], [12, 83, 1]],
+  [[0, 81, 2], [7, 79, 1.1], [10, 76, 1.4]],
+  [[0, 72, 1], [3, 76, 1], [6, 77, 2.2], [14, 76, 0.8]],
+  [[0, 74, 1.8], [8, 67, 1], [11, 71, 1], [14, 74, 0.9]],
+];
 const motifs: [number, number][][] = [
   [[0, 1], [3, 2], [6, 3], [11, 2], [14, 1]],
   [[2, 2], [5, 1], [10, 3]],
@@ -37,7 +53,7 @@ export class IslandScore {
   private readonly ctx: AudioContext;
   private readonly noise: AudioBuffer;
 
-  constructor(ctx: AudioContext, out: GainNode, noise: AudioBuffer) {
+  constructor(ctx: AudioContext, out: GainNode, noise: AudioBuffer, private readonly menu = false) {
     this.ctx = ctx;
     this.noise = noise;
     this.bus = ctx.createGain();
@@ -59,7 +75,7 @@ export class IslandScore {
     if (restart) this.step = 0;
     if (playing === (this.timer !== null) && !restart) return;
     const now = this.ctx.currentTime;
-    this.bus.gain.setTargetAtTime(playing ? 1 : 0, now, playing ? 0.08 : 0.022);
+    this.bus.gain.setTargetAtTime(playing ? 1 : 0, now, playing ? 0.08 : this.menu ? 0.055 : 0.022);
     if (this.timer !== null) window.clearInterval(this.timer);
     this.timer = null;
     if (playing) {
@@ -73,16 +89,42 @@ export class IslandScore {
   private schedule = () => {
     const now = this.ctx.currentTime;
     if (this.next < now) this.next = now + 0.012;
-    const beat = 60 / ([103, 108, 114, 100, 110][this.stage - 1]! + (this.boss ? 15 : 0));
+    const bpm = this.menu ? 88 : [103, 108, 114, 100, 110][this.stage - 1]! + (this.boss ? 15 : 0);
+    const beat = 60 / bpm;
     if (Math.abs(this.echo.delayTime.value - beat * 0.75) > 0.01) this.echo.delayTime.setTargetAtTime(beat * 0.75, now, 0.08);
     while (this.next < now + 0.23) {
       const bar = Math.floor(this.step / 16);
       const s = this.step % 16;
-      this.playStep(bar, s, this.next + (s % 2) * beat * 0.027, beat);
+      const t = this.next + (s % 2) * beat * 0.027;
+      if (this.menu) this.playMenuStep(bar, s, t, beat);
+      else this.playStep(bar, s, t, beat);
       this.step = (this.step + 1) % (32 * 16);
       this.next += beat / 4;
     }
   };
+
+  private playMenuStep(bar: number, s: number, t: number, beat: number) {
+    const index = bar % menuChords.length;
+    const chord = menuChords[index]!;
+    const response = bar % 16 >= 8;
+    if (s === 0 || s === 8) {
+      this.tone(t, hz(chord[0] + (s === 8 ? 7 : 0)), beat * 1.7, 0.178, this.bass);
+      this.tone(t, 113, 0.21, 0.14, null, 51);
+    }
+    if (s === 2 || s === 6 || s === 11 || (response && s === 14)) {
+      for (let i = 1; i < 4; i++) {
+        this.tone(t + i * 0.012, hz(chord[i]!), beat * (s === 6 ? 0.92 : 0.56), 0.052, this.keys);
+      }
+    }
+    if (s % 2 === 0) this.drum(t, 6350, 0.075, s % 4 === 2 ? 0.06 : 0.025);
+    if (s === 4 || s === 12) this.tone(t, 535, 0.085, 0.053, null, 368);
+    for (const [step, pitch, length] of menuMelody[index]!) {
+      if (step !== s) continue;
+      const note = response && index % 2 ? pitch - 12 : pitch;
+      this.tone(t, hz(note), beat * length, 0.128, this.mallet, undefined, true);
+      this.tone(t + 0.009, hz(note - 12), beat * length, 0.052, null);
+    }
+  }
 
   private playStep(bar: number, s: number, t: number, beat: number) {
     const phrase = Math.floor(bar / 8);

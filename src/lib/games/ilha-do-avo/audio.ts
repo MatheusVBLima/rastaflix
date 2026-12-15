@@ -36,6 +36,7 @@ export class ProceduralAudio {
   private master: GainNode | null = null;
   private musicGain: GainNode | null = null;
   private score: IslandScore | null = null;
+  private menuScore: IslandScore | null = null;
   private noise: AudioBuffer | null = null;
   private levels = { music: 0.54, effects: 0.76 };
   private readonly variation = createSeededRandom(2708);
@@ -45,7 +46,7 @@ export class ProceduralAudio {
   private lastXpTime = 0;
   private lastCueTime = new Map<SoundCue, number>();
 
-  constructor() {
+  constructor(private readonly onStateChange: () => void) {
     try {
       const saved = JSON.parse(localStorage.getItem(SOUND_KEY) ?? "{}");
       this.muted = saved.muted === true;
@@ -72,8 +73,15 @@ export class ProceduralAudio {
     this.save();
   }
 
-  sync(playing: boolean, stage: number, boss: boolean, restart = false) {
-    this.score?.setPlaying(playing && !this.muted && this.levels.music > 0, stage, boss, restart);
+  sync(playing: boolean, stage: number | "title", boss: boolean, restart = false) {
+    const audible = playing && !this.muted && this.levels.music > 0 && this.ctx?.state === "running";
+    this.menuScore?.setPlaying(audible && stage === "title", 1, false);
+    if (stage === "title") this.score?.setPlaying(false, 1, false);
+    else this.score?.setPlaying(audible, stage, boss, restart);
+  }
+
+  needsGesture(): boolean {
+    return this.ctx?.state !== "running";
   }
 
   unlock(): void {
@@ -83,8 +91,14 @@ export class ProceduralAudio {
         window.AudioContext ||
         (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return;
-      this.ctx = new AudioCtx();
+      try {
+        this.ctx = new AudioCtx();
+      } catch {
+        // O navegador pode restringir a criação até o primeiro gesto.
+        return;
+      }
       const ctx = this.ctx;
+      ctx.onstatechange = this.onStateChange;
       this.master = ctx.createGain();
       this.master.gain.value = this.muted ? 0 : 0.78;
       const compressor = ctx.createDynamicsCompressor();
@@ -104,9 +118,10 @@ export class ProceduralAudio {
       const data = this.noise.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = this.variation.range(-1, 1);
       this.score = new IslandScore(ctx, this.musicGain, this.noise);
+      this.menuScore = new IslandScore(ctx, this.musicGain, this.noise, true);
     }
     if (this.ctx.state === "suspended") {
-      void this.ctx.resume();
+      void this.ctx.resume().catch(() => { /* tenta de novo no próximo gesto */ });
     }
   }
 
@@ -294,10 +309,13 @@ export class ProceduralAudio {
   }
 
   dispose(): void {
+    this.menuScore?.dispose();
+    this.menuScore = null;
     this.score?.dispose();
     this.score = null;
     this.noise = null;
     if (this.ctx) {
+      this.ctx.onstatechange = null;
       void this.ctx.close();
       this.ctx = null;
       this.effectsGain = null;
