@@ -244,3 +244,17 @@
     margin-bottom: 14px;
   }
 }
+
+/* Modo banir: a carta vira alvo de remoção, não de escolha */
+.card[data-banning="true"] {
+  border-color: #fb7185;
+  box-shadow:
+    0 0 0 2px #fb718566,
+    0 5px #101024;
+}
+.card[data-banning="true"]:hover,
+.card[data-banning="true"]:focus-visible {
+  box-shadow:
+    0 0 0 3px #fb7185,
+    0 9px #141126;
+}

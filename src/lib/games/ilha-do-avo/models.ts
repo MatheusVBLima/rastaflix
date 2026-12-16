@@ -1,6 +1,7 @@
 import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
-import { PaintedMesh } from "./scenery";
+import { boltTexture } from "./boltArt";
+import { buildEnemyBody } from "./enemyArt";
 import type { EnemyArchetypeDefinition, EnemyArchetypeId, PickupKind } from "./types";
 
 export interface ObstacleCollider {
@@ -18,6 +19,13 @@ export interface PlayerRig {
   readonly rightArm: THREE.Group;
   readonly redBullAura: THREE.Mesh;
   readonly hitMaterials: THREE.MeshStandardMaterial[];
+  /** Materiais que os visuais desbloqueáveis recolorem */
+  readonly tintable: {
+    readonly shirt: THREE.MeshStandardMaterial[];
+    readonly shorts: THREE.MeshStandardMaterial[];
+    readonly hair: THREE.MeshStandardMaterial;
+    readonly hairBaseColor: number;
+  };
 }
 
 export interface FlashTarget {
@@ -95,6 +103,10 @@ export class SharedAssetLibrary {
   readonly shadowMat: THREE.MeshBasicMaterial;
   readonly hitFlashMat: THREE.MeshLambertMaterial;
   readonly enemyPaint = this.trackMat(new THREE.MeshLambertMaterial({ vertexColors: true }));
+  readonly iceEdge = this.trackMat(new THREE.MeshBasicMaterial({ color: 0x00bcff, toneMapped: false }));
+  readonly iceFill = this.trackMat(new THREE.MeshBasicMaterial({
+    color: 0x62dcff, transparent: true, opacity: 0.55, depthWrite: false, toneMapped: false,
+  }));
   readonly warningEdge = this.trackMat(new THREE.MeshBasicMaterial({ color: 0xf32d43, toneMapped: false }));
   readonly warningFill = this.trackMat(new THREE.MeshBasicMaterial({
     color: 0xe71d40, transparent: true, opacity: 0.42, depthWrite: false, toneMapped: false,
@@ -226,6 +238,20 @@ export class SharedAssetLibrary {
     return mat;
   }
 
+  private readonly boltPlane = new THREE.PlaneGeometry(1.22, 1.22);
+  private readonly boltMaterials = new Map<EnemyArchetypeId, THREE.MeshBasicMaterial>();
+
+  enemyBolt(id: EnemyArchetypeId) {
+    let material = this.boltMaterials.get(id);
+    if (!material) {
+      material = this.trackMat(new THREE.MeshBasicMaterial({ map: boltTexture(id), alphaTest: 0.3, toneMapped: false }));
+      this.boltMaterials.set(id, material);
+    }
+    const mesh = new THREE.Mesh(this.boltPlane, material);
+    mesh.rotation.x = -0.95;
+    return mesh;
+  }
+
   enemyBody(def: EnemyArchetypeDefinition) {
     let geo = this.enemyBodies.get(def.id);
     if (!geo) {
@@ -237,7 +263,7 @@ export class SharedAssetLibrary {
 
   isSharedGeometry(geo: THREE.BufferGeometry): boolean {
     return (
-      geo === this.softBox || geo === this.curl ||
+      geo === this.boltPlane || geo === this.softBox || geo === this.curl ||
       geo === this.boxUnit ||
       geo === this.sphereLow ||
       geo === this.cylinderUnit ||
@@ -261,6 +287,8 @@ export class SharedAssetLibrary {
   }
 
   dispose(): void {
+    for (const mat of this.boltMaterials.values()) mat.map?.dispose();
+    this.boltPlane.dispose();
     this.softBox.dispose();
     this.curl.dispose();
     this.glowTexture.dispose();
@@ -619,58 +647,13 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
     rightArm,
     redBullAura,
     hitMaterials,
+    tintable: {
+      shirt: [shirtFrontMat, shirtFabricMat],
+      shorts: [shortsFrontMat, shortsSideMat],
+      hair: hairMat,
+      hairBaseColor: hairMat.color.getHex(),
+    },
   };
-}
-
-// Silhuetas provisórias da lore. Cada arquétipo compartilha a malha do traje.
-function buildEnemyBody(def: EnemyArchetypeDefinition, lib: SharedAssetLibrary) {
-  const p = new PaintedMesh();
-  const { primaryColor: main, secondaryColor: trim, accentColor: accent } = def;
-  const box = lib.boxUnit;
-  const round = lib.dodecahedron;
-  const ink = 0x211933;
-  if (def.id === "morango") {
-    p.part(lib.coneUnit, main, 0, 1.01, 0, 1.6, 1.44, 1.6);
-    p.part(lib.sphereLow, 0x572035, 0, 1.68, -0.2, 1.06, 1.25, 0.82);
-    p.part(lib.sphereLow, 0xf0a175, 0, 1.72, 0.09, 0.8, 0.84, 0.75);
-    for (let i = 0; i < 10; i++) {
-      const a = (i / 10) * Math.PI * 2;
-      const r = i % 2 === 0 ? 0.6 : 0.46;
-      p.part(round, accent, Math.cos(a) * r, i % 2 ? 0.86 : 0.61, Math.sin(a) * r, 0.14, 0.23, 0.14);
-      p.part(round, trim, Math.cos(a) * 0.33, 2.14, Math.sin(a) * 0.33, 0.42, 0.32, 0.86, -0.34, Math.PI / 2 - a);
-    }
-    for (const side of [-1, 1]) p.part(round, ink, side * 0.15, 1.74, 0.435, 0.12, 0.23, 0.1);
-    p.part(round, main, 0, 2.35, 0, 0.58, 0.62, 0.58);
-  } else {
-    const heavy = def.id === "evangelion";
-    const runner = def.id === "evostt";
-    const football = def.id === "lucas_podolski";
-    p.part(round, main, 0, 0.91, 0, heavy ? 1.67 : 1.32, 1.58, 1.12);
-    p.part(lib.cylinderUnit, trim, 0, 0.55, 0, 0.8, 0.18, 0.71);
-    for (const side of [-1, 1]) {
-      p.part(round, main, side * 0.52, 1.06, 0, 0.68, 0.79, 0.68);
-      p.part(round, football ? 0xe9ac79 : trim, side * 0.57, 0.78, 0.18, 0.57, 0.67, 0.64);
-      if (heavy) p.part(box, trim, side * 0.62, 1.52, -0.16, 0.27, 0.92, 0.38, -0.32, 0, -side * 0.17);
-    }
-    if (football) {
-      p.part(lib.sphereLow, 0xf4bd93, 0, 1.63, 0, 0.85, 0.85, 0.84);
-      p.part(round, 0xbb692b, 0, 1.92, -0.05, 1.22, 0.76, 1.22);
-      p.part(box, accent, 0, 1.01, 0, 0.92, 0.15, 0.78);
-      for (const side of [-1, 1]) p.part(box, ink, side * 0.14, 1.65, 0.396, 0.074, 0.143, 0.06);
-    } else {
-      p.part(round, heavy ? main : trim, 0, 1.62, 0, 1.29, 1.27, 1.27);
-      p.part(box, ink, 0, 1.65, 0.32, 0.78, 0.34, 0.23);
-      p.part(box, accent, 0, 1.67, 0.45, 0.62, 0.135, 0.06);
-      p.part(round, accent, 0, 1.04, 0.37, 0.41, 0.49, 0.31);
-      if (runner) {
-        p.part(lib.cylinderUnit, main, 0, 1.87, 0, 0.86, 0.16, 0.87);
-        p.part(box, main, 0.26, 1.76, -0.55, 0.18, 0.1, 0.68, -0.28, -0.51);
-      } else if (!heavy) {
-        p.part(lib.coneUnit, main, 0, 2.1, -0.06, 1.14, 0.82, 1.16, -0.28);
-      }
-    }
-  }
-  return p.bake();
 }
 
 /**
@@ -705,6 +688,9 @@ export function createEnemyRig(
   rightLeg.position.x = 0.19;
   const suit = new THREE.Mesh(lib.enemyBody(archetype), lib.enemyPaint);
   suit.castShadow = castShadow;
+  if (archetype.id === "evostt" || archetype.id === "paraiba") {
+    leftLeg.visible = rightLeg.visible = false;
+  }
   body.add(leftLeg, rightLeg, suit);
   flashTargets.push({ mesh: suit, baseMaterial: lib.enemyPaint });
 

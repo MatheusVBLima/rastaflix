@@ -1,5 +1,5 @@
-import type { CSSProperties } from "react";
-import { ArrowRight, Check, Plus, Star } from "lucide-react";
+import { useState, type CSSProperties } from "react";
+import { ArrowRight, Ban, Check, Dices, Plus, Star } from "lucide-react";
 import {
   EVOLUTIONS,
   EVOLUTION_LIMIT,
@@ -28,29 +28,52 @@ function pairing(choice: UpgradeChoice, hud: HudSnapshot) {
   const partner = choice.kind === "passive" ? weapon : passive;
   const target = choice.kind === "passive" ? weapon.maxLevel : PASSIVE_REQUIRED;
   const current = [...hud.weapons, ...hud.passives].find((item) => item.id === partner.id)?.level ?? 0;
-  return { partner, target, ready: current >= target, complete: progress(weapon.id) < 0 };
+  // Par banido: essa evolução não pode mais acontecer nesta partida
+  const blocked = (hud.banished as string[]).includes(partner.id);
+  return { partner, target, ready: current >= target, complete: progress(weapon.id) < 0, blocked };
 }
 
-export function SkillChoices({ hud, onSelect }: { hud: HudSnapshot; onSelect: (idx: number) => void }) {
+export function SkillChoices({
+  hud,
+  onSelect,
+  onReroll,
+  onBanish,
+}: {
+  hud: HudSnapshot;
+  onSelect: (idx: number) => void;
+  onReroll: () => void;
+  onBanish: (idx: number) => void;
+}) {
   const used = hud.weapons.filter((w) => w.evolved).length;
+  // Modo banir: o próximo clique numa carta a remove da partida em vez de escolhê-la
+  const [banMode, setBanMode] = useState(false);
+  const banning = banMode && hud.banishesLeft > 0;
   return (
     <div className={styles.overlay} role="dialog" aria-label="Escolha uma melhoria">
       <div className={styles.panel}>
         <div className={styles.level}>
           <Star fill="currentColor" size={15} /> Nível {hud.level} <Star fill="currentColor" size={15} />
         </div>
-        <h3 className={styles.title}>Escolha uma melhoria</h3>
+        <h3 className={styles.title}>{banning ? "Toque na melhoria para banir" : "Escolha uma melhoria"}</h3>
         <div className={styles.cards}>
           {hud.upgradeChoices.map((choice, idx) => {
             const evo = choice.kind === "evolution";
-            const { partner, target, ready, complete } = pairing(choice, hud);
+            const { partner, target, ready, complete, blocked } = pairing(choice, hud);
             return (
               <button
                 key={choice.kind + choice.id}
                 type="button"
-                onClick={() => onSelect(idx)}
+                onClick={() => {
+                  if (banning) {
+                    if (evo) return;
+                    onBanish(idx);
+                    setBanMode(false);
+                  } else onSelect(idx);
+                }}
+                aria-label={banning && !evo ? `Banir ${choice.name}` : undefined}
                 className={styles.card}
                 data-evolved={evo}
+                data-banning={banning && !evo ? true : undefined}
                 style={{ "--tint": choice.color, "--delay": idx * 55 + "ms" } as CSSProperties}
               >
                 <span className={styles.poster}>
@@ -82,6 +105,8 @@ export function SkillChoices({ hud, onSelect }: { hud: HudSnapshot; onSelect: (i
                       "Evoluções completas"
                     ) : complete ? (
                       "Evolução ativa"
+                    ) : blocked ? (
+                      `Sem evolução: ${partner.shortName} foi banida`
                     ) : (
                       <>
                         {ready ? <Check size={14} color="#69e9bc" /> : <Plus size={13} />}
@@ -94,6 +119,31 @@ export function SkillChoices({ hud, onSelect }: { hud: HudSnapshot; onSelect: (i
               </button>
             );
           })}
+        </div>
+        <div className="mt-3 flex flex-wrap items-center justify-center gap-2">
+          <button
+            type="button"
+            onClick={() => {
+              setBanMode(false);
+              onReroll();
+            }}
+            disabled={hud.rerollsLeft <= 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/25 bg-slate-950/70 px-3 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            <Dices size={15} aria-hidden /> Sortear de novo
+            <span className="tabular-nums text-amber-300">{hud.rerollsLeft}</span>
+            <kbd className="hidden rounded bg-white/10 px-1 text-[10px] [@media(pointer:fine)]:inline">R</kbd>
+          </button>
+          <button
+            type="button"
+            aria-pressed={banning}
+            onClick={() => setBanMode((v) => !v)}
+            disabled={hud.banishesLeft <= 0}
+            className="inline-flex h-9 items-center gap-1.5 rounded-lg border border-white/25 bg-slate-950/70 px-3 text-xs font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-40 aria-pressed:border-rose-400 aria-pressed:bg-rose-950"
+          >
+            <Ban size={15} aria-hidden /> {banning ? "Cancelar" : "Banir"}
+            <span className="tabular-nums text-amber-300">{hud.banishesLeft}</span>
+          </button>
         </div>
         <p className={styles.hint}>
           {used < EVOLUTION_LIMIT

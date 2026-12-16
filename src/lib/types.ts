@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { DIFFICULTY_IDS, MAP_IDS } from "@/lib/games/ilha-do-avo/types";
+import { CHALLENGE_WEEK_PATTERN } from "@/lib/games/ilha-do-avo/challenge";
 
 // Esquema de Validação para Nova História (usado também para edição)
 export const StorySchema = z.object({
@@ -445,6 +447,87 @@ export interface GameScoreEntry {
   weapons_used: string[];
   seed?: number | null;
   created_at: string;
+  // Presentes apenas em partidas registradas depois da migration run_identity
+  run_id?: string | null;
+  rules_version?: number | null;
+  mode?: "campaign" | "endless" | null;
+  outcome?: "victory" | "defeat" | "abandoned" | null;
+  start_map?: string | null;
+  reached_map?: string | null;
+  defeated_by?: string | null;
+  loadout?: GameRunLoadout | null;
+  stats?: {
+    damageDealt: { id: string; amount: number }[];
+    damageTaken: { source: string; amount: number }[];
+    chestsOpened?: number;
+    flawlessBosses?: number;
+    minibossesDefeated?: number;
+    objectivesCompleted?: number;
+  } | null;
+  difficulty?: "normal" | "hard" | "nightmare" | null;
+  challenge_week?: string | null;
+  /** false quando o servidor encontrou inconsistência; a partida fica fora do ranking */
+  verified?: boolean;
+  flags?: string[];
+}
+
+export interface GameRunLoadout {
+  weapons: { id: string; level: number; evolved: boolean }[];
+  passives: { id: string; level: number }[];
+}
+
+/** Estatísticas pessoais do jogador em um jogo ("Minha carreira"). */
+export interface GameCareer {
+  totals: {
+    runs: number;
+    campaignVictories: number;
+    playSeconds: number;
+    kills: number;
+    bossesDefeated: number;
+    abandoned: number;
+  };
+  /** Melhor pontuação em cada classificação */
+  best: Record<GameBoard, GameScoreEntry | null>;
+  /** Fase mais distante já alcançada (id do mapa) */
+  furthestMap: string | null;
+  /** Armas mais usadas, pelo número de partidas em que apareceram */
+  favoriteWeapons: { id: string; runs: number; evolvedRuns: number }[];
+  /** Partidas mais recentes primeiro */
+  recentRuns: GameScoreEntry[];
+  collection: {
+    coins: { earned: number; spent: number; balance: number };
+    ownedSkins: string[];
+    startWeapons: string[];
+    bestiary: import("@/lib/games/ilha-do-avo/collection").BestiaryEntry[];
+    /** Missões de hoje (dia em UTC) */
+    missions: import("@/lib/games/ilha-do-avo/missions").MissionStatus[];
+  };
+  achievements: {
+    id: string;
+    name: string;
+    description: string;
+    unlocked: boolean;
+    progress: number;
+    goal: number;
+  }[];
+}
+
+export interface GameCareerActionResponse extends ActionResponse {
+  career?: GameCareer;
+}
+
+export type GameBoard = "campaign" | "training" | "endless" | "weekly" | "speedrun";
+
+export interface GameLeaderboardEntry extends GameScoreEntry {
+  rank: number;
+  total_players: number;
+}
+
+export interface GameLeaderboardData {
+  entries: GameLeaderboardEntry[];
+  /** Linha do jogador autenticado, mesmo fora do Top N */
+  me: GameLeaderboardEntry | null;
+  totalPlayers: number;
 }
 
 export const SubmitGameScoreSchema = z.object({
@@ -459,7 +542,44 @@ export const SubmitGameScoreSchema = z.object({
   survivalSeconds: z.number().int().min(0).max(86_400),
   bossesDefeated: z.number().int().min(0).max(1_000),
   weaponsUsed: z.array(z.string().max(60)).max(12),
-  seed: z.number().int().optional(),
+  // O gerador do jogo produz um inteiro de 32 bits sem sinal
+  seed: z.number().int().min(0).max(4_294_967_295).optional(),
+  runId: z.string().uuid(),
+  rulesVersion: z.number().int().min(1).max(10_000),
+  mode: z.enum(["campaign", "endless"]),
+  outcome: z.enum(["victory", "defeat", "abandoned"]),
+  startMap: z.enum(MAP_IDS),
+  reachedMap: z.enum(MAP_IDS),
+  defeatedBy: z.string().max(80),
+  loadout: z.object({
+    weapons: z
+      .array(
+        z.object({
+          id: z.string().max(40),
+          level: z.number().int().min(1).max(20),
+          evolved: z.boolean(),
+        })
+      )
+      .max(12),
+    passives: z
+      .array(z.object({ id: z.string().max(40), level: z.number().int().min(1).max(20) }))
+      .max(12),
+  }),
+  stats: z.object({
+    damageDealt: z
+      .array(z.object({ id: z.string().max(40), amount: z.number().int().min(0).max(2_000_000_000) }))
+      .max(12),
+    damageTaken: z
+      .array(z.object({ source: z.string().max(80), amount: z.number().int().min(0).max(10_000_000) }))
+      .max(12),
+    chestsOpened: z.number().int().min(0).max(500).default(0),
+    flawlessBosses: z.number().int().min(0).max(1_000).default(0),
+    minibossesDefeated: z.number().int().min(0).max(100).default(0),
+    objectivesCompleted: z.number().int().min(0).max(100).default(0),
+  }),
+  difficulty: z.enum(DIFFICULTY_IDS),
+  startWeapon: z.string().max(40).default("pedra"),
+  challengeWeek: z.string().regex(CHALLENGE_WEEK_PATTERN).nullable(),
 });
 
 export type SubmitGameScoreInput = z.infer<typeof SubmitGameScoreSchema>;
@@ -467,6 +587,10 @@ export type SubmitGameScoreInput = z.infer<typeof SubmitGameScoreSchema>;
 export interface GameScoreActionResponse extends ActionResponse {
   entry?: GameScoreEntry;
   isNewPersonalBest?: boolean;
+  /** false quando a partida foi gravada mas ficou fora do ranking */
+  verified?: boolean;
+  /** true quando a falha é temporária e o cliente deve tentar de novo mais tarde */
+  retryable?: boolean;
 }
 
 // ============================================
@@ -569,6 +693,7 @@ export interface AdminDashboardData {
     playsLast30d: number;
     playsByDay: DailyPoint[];
     topPlayers: TopPlayer[];
+    balance: import("@/lib/games/ilha-do-avo/balance").GameBalance;
   };
   awards: {
     activeSeason: { id: string; title: string; year: number | null } | null;

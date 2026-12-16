@@ -1,0 +1,695 @@
+{
+  "_como_preencher": [
+    "Cada item tem campos 'atual_*' (o que o jogo tem HOJE, só para referência, não precisa mexer) e campos vazios (\"\") ou listas vazias ([]) para você preencher.",
+    "Se quiser manter o que já existe, deixe o campo vazio que eu uso o valor atual.",
+    "Pode adicionar itens novos nas listas (mobs, chefes, armas, mapas) copiando um bloco existente e trocando o 'id' (sem acento e sem espaço, ex: 'cobra_do_chat').",
+    "Campos com 'opcional' no nome podem ficar vazios.",
+    "Números de balanceamento (vida, dano, velocidade) ficam comigo; aqui o foco é nome, quem é, visual, falas e história."
+  ],
+  "jogo": {
+    "atual_nome": "Ovelhera Survivors",
+    "atual_subtitulo": "Ilha do Avô Romeno",
+    "atual_descricao": "5 fases, da Ilha do Avô Romeno até a batalha final contra a Morango em São Luís.",
+    "nome": "Ovelhera Survivors",
+    "subtitulo": "A Vingança contra a Morango",
+    "frase_de_efeito": "Só de cantinho",
+    "descricao_curta_para_pagina": ""
+  },
+  "lore_geral": {
+    "premissa": "O Ovelhera, streamer de Coronel Fabriciano (MG), largou as drogas por amor, viajou até São Luís (MA) para ver a Morango e só ganhou uns beijinhos e uma cadeira de cantinho. Depois foi traído por ela com um tecladista e com o pastor Binaldo. Agora ele atravessa os lugares da própria vida até chegar lá para o acerto de contas.",
+    "por_que_o_heroi_esta_lutando": "Vingança e acerto de contas pela traição da Morango.",
+    "antagonista_principal": "Morango, ex do Ovelhera, mora em São Luís. Pentecostal fervorosa, traiu o Ovelhera com um tecladista e com o pastor Binaldo, da igreja dela.",
+    "o_que_sao_as_hordas": "A horda é a horda de minions do jogo (estilo Vampire Survivors). Os personagens da horda são os 'haters': pessoas que falam mal do Ovelhera na stream, muitos deles ligados ao Muro, o grupo/Discord rival criado pelo Lucas Podolski.",
+    "por_que_ele_viaja_de_cidade_em_cidade": "Os mapas são a vida real do Ovelhera virando fase: a ilha é a infância na casa do avô romeno, Fabriciano é a terra dele, o Rio é onde ele sempre viaja, Curitiba é onde passou maus bocados, e o Maranhão é onde foi ver a Morango. O portal é o jeito dele de viajar entre as cidades.",
+    "tom_do_jogo_opcional": "",
+    "texto_de_abertura": "Ovelhera largou as drogas por amor. Cruzou o país até São Luís, gastou o que tinha e ganhou só uns beijinhos e uma cadeira de cantinho. Aí veio a traição: um tecladista e o pastor Binaldo. Agora o chat virou Muro, os haters viraram horda, e só resta uma coisa: provar que boi também cobra.",
+    "texto_ao_morrer": "O Muro venceu desta vez.",
+    "texto_de_vitoria_final": "A Morango caiu. Ovelhera voltou pra Minas sem beijinho, mas com a dignidade de volta. O boi cobrou.",
+    "texto_do_modo_infinito_opcional": "",
+    "piadas_internas_e_referencias_da_live_opcional": [
+      "Evostt acredita no ET Bilu e nos Anunnaki ('busquem conhecimento')",
+      "Evostt odeia o Sérgio Sacani e fala contra a NASA",
+      "O Evostt 'não trabalha, é vagabundo'",
+      "Lucas Podolski criou o Discord paralelo 'Muro' e esvaziou o Discord do Ovelhera",
+      "Evangelion, ex-mod que trabalhava de verdade, virou líder do Muro",
+      "O Ovelhera passa pano pra carioca por ser mineiro",
+      "Avô do Shady 'fundou Israel'",
+      "Morango dava foguinho em todos os comentários, menos nos do Ovelhera",
+      "Ovelhera diz que ensinou a Morango a beijar",
+      "Surskity e o remédio Venvance; 'Cadê meus remédios, mamãe Nana?'",
+      "Apelidos do Ovelhera: Manson, Boi e Cuck"
+    ]
+  },
+  "personagem_principal": {
+    "id": "ovelhera",
+    "atual_nome": "Ovelhera",
+    "atual_visual": "Cabelo afro volumoso, cavanhaque, argolinhas, camiseta amarela do Bob Marley, shorts vermelho estilo Jordan com losango lateral e tênis chunky preto. Ganha uma aura de Red Bull quando pega latinha.",
+    "atual_status": "110 de vida, velocidade média, coleta XP num raio curto.",
+    "nome": "",
+    "apelidos": [
+      "Manson",
+      "Boi",
+      "Cuck"
+    ],
+    "quem_e": "Streamer que mora em Coronel Fabriciano, Minas Gerais.",
+    "historia": "Streamer largado de Fabriciano, com infância na ilha do avô romeno. Largou as drogas pela Morango, viajou até São Luís, gastou dinheiro e só ganhou beijinhos. Depois foi traído por ela e agora enfrenta os haters da live e o Muro.",
+    "personalidade": "Largado, folgado, malandro.",
+    "visual": "",
+    "bordoes_e_falas": {
+      "ao_comecar_fase": [
+        "Só uma live rapidinha e já vou esticar as pernas."
+      ],
+      "ao_subir_de_nivel": [
+        "Eita, os bots estão contando como view!"
+      ],
+      "ao_tomar_dano": [
+        "Isso é hater vindo do Muro, sô!"
+      ],
+      "ao_derrotar_chefe": [
+        "Falei que te matava com um soco!"
+      ],
+      "ao_morrer": [
+        "Isso é tudo culpa do Muro, aquele grupo fascista!"
+      ]
+    }
+  },
+  "mapas": [
+    {
+      "id": "ilha_avo_romeno",
+      "ordem": 1,
+      "atual_nome": "Ilha do Avô Romeno",
+      "atual_subtitulo": "Fase 1 • O Começo",
+      "atual_regiao": "Romênia / Caribe",
+      "atual_descricao": "Ilha gigante cercada pelo mar com a pista de pouso, bandeiras da Romênia, farol e o píer do tesouro.",
+      "atual_pontos_marcantes": [
+        "Praça da Romênia",
+        "Pista do Avião",
+        "Píer do Tesouro",
+        "Farol do Avô"
+      ],
+      "atual_chefe": "evangelion_guardiao",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "É a infância dele: o avô é romeno e ele passava o tempo na ilha.",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": "A ilha tem nome 'Naque' (trocadilho com Anunnaki, assunto do Evostt; Naque também é cidade de MG).",
+      "chefe_novo": "evostt_do_vale_do_aco"
+    },
+    {
+      "id": "coronel_fabriciano",
+      "ordem": 2,
+      "atual_nome": "Coronel Fabriciano",
+      "atual_subtitulo": "Fase 2 • Terra Mãe do Vale do Aço",
+      "atual_regiao": "Minas Gerais",
+      "atual_descricao": "Centro de Fabriciano cercado pela Serra dos Cocais: Praça da Estação, Co-Catedral em formato de tenda, Matriz de São Sebastião e Monumento Terra Mãe.",
+      "atual_pontos_marcantes": [
+        "Praça da Estação",
+        "Co-Catedral de São Sebastião",
+        "Matriz de São Sebastião",
+        "Sobrado dos Pereira",
+        "Monumento Terra Mãe"
+      ],
+      "atual_chefe": "evostt_do_vale_do_aco",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "É a terra dele: o Ovelhera mora em Coronel Fabriciano.",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": "",
+      "chefe_novo": "lucas_podolski_camisa_10"
+    },
+    {
+      "id": "rio_de_janeiro",
+      "ordem": 3,
+      "atual_nome": "Rio de Janeiro",
+      "atual_subtitulo": "Fase 3 • Cidade Maravilhosa",
+      "atual_regiao": "Rio de Janeiro",
+      "atual_descricao": "Calçadão de ondas de Copacabana e Arcos da Lapa sob o olhar do Cristo Redentor e do Pão de Açúcar.",
+      "atual_pontos_marcantes": [
+        "Calçadão de Copacabana",
+        "Arcos da Lapa",
+        "Cristo Redentor",
+        "Pão de Açúcar"
+      ],
+      "atual_chefe": "lucas_podolski_camisa_10",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "Ele sempre viaja para o Rio de Janeiro.",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": "",
+      "chefe_novo": "shady"
+    },
+    {
+      "id": "curitiba",
+      "ordem": 4,
+      "atual_nome": "Curitiba",
+      "atual_subtitulo": "Fase 4 • Capital das Araucárias",
+      "atual_regiao": "Paraná",
+      "atual_descricao": "Hordas entre a Estufa do Jardim Botânico, o Museu do Olho (MON), Estação-Tubo com Biarticulado e um bosque de araucárias.",
+      "atual_pontos_marcantes": [
+        "Estufa do Jardim Botânico",
+        "Museu do Olho (MON)",
+        "Estação-Tubo & Biarticulado",
+        "Bosque de Araucárias"
+      ],
+      "atual_chefe": "zkug_overclock",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "Já passou por alguns maus bocados em Curitiba.",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": "",
+      "chefe_novo": "surskity"
+    },
+    {
+      "id": "sao_luis",
+      "ordem": 5,
+      "atual_nome": "São Luís",
+      "atual_subtitulo": "Fase Final • Centro Histórico",
+      "atual_regiao": "Maranhão",
+      "atual_descricao": "Centro Histórico de São Luís: casarões de azulejos da Rua Portugal, Palácio dos Leões, Catedral da Sé e o confronto final contra a Morango.",
+      "atual_pontos_marcantes": [
+        "Palácio dos Leões",
+        "Rua Portugal (Azulejos)",
+        "Catedral da Sé",
+        "Praça do Bumba Meu Boi"
+      ],
+      "atual_chefe": "morango",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "Viajou de Minas ao Maranhão para ver a Morango: é o acerto de contas final.",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": "",
+      "chefe_novo": "morango"
+    }
+  ],
+  "inimigos_comuns": [
+    {
+      "id": "evangelion",
+      "atual_nome": "Evangelion",
+      "atual_tipo": "Tanque: lento, pesado, dá bastante XP (aparece a partir de 24s).",
+      "atual_cores": "Roxo, verde e laranja",
+      "nome": "",
+      "quem_e": "Ex-mod do Ovelhera. Era o único mod que moderava de verdade e trabalhava para ele. Um dia caiu na real, viu que era feito de otário e rompeu. Hoje é um dos líderes do Muro.",
+      "por_que_ataca_o_heroi": "Rompeu com o Ovelhera depois de ser feito de otário e lidera o Muro contra ele.",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": [
+        "ilha_avo_romeno",
+        "coronel_fabriciano",
+        "rio_de_janeiro",
+        "curitiba",
+        "sao_luis"
+      ]
+    },
+    {
+      "id": "zkug",
+      "atual_nome": "Zkug",
+      "atual_tipo": "Atirador: mantém distância média e dispara projéteis azuis (aparece a partir de 40s).",
+      "atual_cores": "Ciano, azul-escuro e azul-claro",
+      "nome": "",
+      "quem_e": "Viewer antigo do Ovelhera e programador.",
+      "como_e_o_tiro_dele": "Projéteis azuis de código: linhas de programação e mensagens de erro voando na direção do herói.",
+      "por_que_ataca_o_heroi": "O Ovelhera sempre achava que era ele quem fazia as coisas, sem ser, e o Zkug foi injustiçado. A raiva cresceu com o tempo e hoje ele quer ver o Ovelhera morto.",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": [
+        "ilha_avo_romeno",
+        "coronel_fabriciano",
+        "rio_de_janeiro",
+        "curitiba",
+        "sao_luis"
+      ]
+    }
+  ],
+  "inimigos_novos_opcional": [
+    {
+      "id": "fubass",
+      "nome": "Fubass",
+      "quem_e": "Hater anônimo, ninguém sabe quem é na vida real. É da Paraíba e tem jeitão de demônio.",
+      "por_que_ataca_o_heroi": "Hater máximo: zoa o Ovelhera fortemente todo dia.",
+      "comportamento": "",
+      "visual": "",
+      "em_quais_mapas_aparece": [
+        "ilha_avo_romeno",
+        "coronel_fabriciano",
+        "rio_de_janeiro",
+        "curitiba",
+        "sao_luis"
+      ]
+    },
+    {
+      "id": "paraiba",
+      "nome": "Paraíba",
+      "quem_e": "Viewer muito antigo que era amigo íntimo do Ovelhera. Eles brigaram feio.",
+      "por_que_ataca_o_heroi": "Hater máximo: já fez pegadinhas sérias, como falar o endereço dele e mandar coisas para a casa dele.",
+      "comportamento": "",
+      "visual": "",
+      "em_quais_mapas_aparece": [
+        "ilha_avo_romeno",
+        "coronel_fabriciano",
+        "rio_de_janeiro",
+        "curitiba"
+      ]
+    },
+    {
+      "id": "marcao",
+      "nome": "Marcão",
+      "quem_e": "Primo do Ovelhera.",
+      "por_que_ataca_o_heroi": "Os dois vivem brigando, como acontece em família.",
+      "comportamento": "Joga pedra nos outros.",
+      "visual": "",
+      "em_quais_mapas_aparece": [
+        "ilha_avo_romeno",
+        "coronel_fabriciano",
+        "rio_de_janeiro",
+        "curitiba"
+      ]
+    },
+    {
+      "id": "pastor_binaldo",
+      "nome": "Pastor Binaldo",
+      "quem_e": "Pastor da igreja da Morango, um dos dois com quem ela traiu o Ovelhera.",
+      "por_que_ataca_o_heroi": "Defende a Morango e a igreja dela.",
+      "comportamento": "Cura os outros inimigos pregando.",
+      "visual": "",
+      "em_quais_mapas_aparece": [
+        "sao_luis"
+      ]
+    },
+    {
+      "id": "tecladista",
+      "nome": "Tecladista",
+      "quem_e": "Tecladista com quem a Morango traiu o Ovelhera. Não tem nome, é só 'o Tecladista'.",
+      "por_que_ataca_o_heroi": "Está do lado da Morango.",
+      "comportamento": "Toca o tecladinho e dá buff nos outros mobs.",
+      "visual": "",
+      "em_quais_mapas_aparece": [
+        "sao_luis"
+      ]
+    }
+  ],
+  "chefes": [
+    {
+      "id": "evostt_do_vale_do_aco",
+      "mapa": "ilha_avo_romeno",
+      "atual_nome": "Evostt do Vale do Aço",
+      "atual_titulo": "Chefe de Fabriciano",
+      "atual_base": "Versão gigante do mob Evostt. Aparece aos ~105s.",
+      "atual_ataques": [
+        "Investida telegrafada",
+        "Explosão em anel de projéteis"
+      ],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "Streamer amigo do Ovelhera, carioca de Niterói, homem negro, conspiracionista que acredita no ET Bilu e nos Anunnaki e fuma maconha. A zoeira da live é que ele não trabalha, é vagabundo.",
+      "historia_com_o_heroi": "Os dois são streamers e vivem brigando: o Ovelhera defende a ciência, o Evostt fala contra a NASA e acredita em teoria da conspiração, e um chama o outro de burro. É o chefe da ilha porque ela se chama Naque, trocadilho com Anunnaki.",
+      "visual": "Numa navezinha de ET, voando.",
+      "ataques": [
+        {
+          "nome": "Biluzada",
+          "descricao": "A nave marca uma faixa no chão e avança em linha reta."
+        },
+        {
+          "nome": "Chuva de Conspiração",
+          "descricao": "Marca um anel e solta teorias da conspiração como projéteis em círculo."
+        }
+      ],
+      "frase_ao_aparecer": "Maldito Sérgio Sacani! Isso é tudo mentira, você tá preso na Matrix!",
+      "frase_ao_ser_derrotado": "Minha família tem brasão, você é aldeão!",
+      "_nota": "Frase marcante dele nos mobs: 'Busquem conhecimento!'. Nome e título antigos não batem mais com a ilha."
+    },
+    {
+      "id": "lucas_podolski_camisa_10",
+      "mapa": "coronel_fabriciano",
+      "atual_nome": "Lucas Podolski Camisa 10",
+      "atual_titulo": "Chefe da Orla",
+      "atual_base": "Versão gigante do mob Lucas Podolski. Aparece aos ~115s.",
+      "atual_ataques": [
+        "Investida telegrafada",
+        "Explosão em anel de projéteis"
+      ],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "Um dos melhores amigos de infância do Ovelhera. Mineiro jeca do interior que torce para o Chelsea e gosta do Cole Palmer.",
+      "historia_com_o_heroi": "O Ovelhera foi crescendo, fumando maconha e sem estudar, e o Lucas foi estudar para a faculdade. Ele zoa o Ovelhera na stream e criou um Discord paralelo, o Muro: a maioria migrou e o Discord do Ovelhera ficou praticamente vazio.",
+      "visual": "Gigante, com a camisa 10 do Chelsea (azul) e um Muro de tijolos.",
+      "ataques": [
+        {
+          "nome": "Frieza do Palmer",
+          "descricao": "Investida telegrafada em linha reta, no estilo do Cole Palmer."
+        },
+        {
+          "nome": "Tijolada do Muro",
+          "descricao": "Anel de projéteis: solta tijolos do Muro em círculo."
+        }
+      ],
+      "frase_ao_aparecer": "Cadê todo mundo? Ah, é, tá tudo no Muro!",
+      "frase_ao_ser_derrotado": "Uai, sô... perdi pro Ovelhera? Isso aí é pior que o Chelsea tomando de três!",
+      "_nota": "Nome e título antigos ('Camisa 10', 'Chefe da Orla') não batem mais com Fabriciano."
+    },
+    {
+      "id": "shady",
+      "mapa": "rio_de_janeiro",
+      "nome": "Shady",
+      "titulo": "Playboy Carioca",
+      "quem_e": "Amigo do Ovelhera, playboy de família rica do Rio, torcedor do Flamengo. Também era streamer. Muito estressado.",
+      "historia_com_o_heroi": "O Shady é playboy carioca e o Ovelhera é jeca do interior, largado e folgado. O Shady perde a paciência e dá rage nele. O Ovelhera passa pano pra carioca por ser mineiro. Piada da live: o avô do Shady fundou Israel.",
+      "visual": "Camisa social, visual de playboy que agora está com dinheiro.",
+      "ataques": [
+        {
+          "nome": "Rage de Playboy",
+          "descricao": "Investida telegrafada: ele avança em rage."
+        },
+        {
+          "nome": "Herança do Vovô",
+          "descricao": "Anel de projéteis em formato de estrela de Davi azul."
+        }
+      ],
+      "frase_ao_aparecer": "Ovelhera, seu porco! Você é um merda, nojento!",
+      "frase_ao_ser_derrotado": "Tá bom, tá bom... mas pelo menos eu sou mais rico que você! E pelo menos o Flamengo tá ganhando!"
+    },
+    {
+      "id": "surskity",
+      "mapa": "curitiba",
+      "nome": "Surskity",
+      "titulo": "",
+      "quem_e": "Streamer famoso e amigo pessoal do Ovelhera há muito tempo. Meio bobão e meio maluco, viciado em remédio (toma Venvance). A ex-namorada, Nana, cuidava dele; os dois terminaram.",
+      "historia_com_o_heroi": "Usa o Ovelhera para fazer conteúdo e vive humilhando ele em live. Um dia chamou o Ovelhera para Curitiba e foi uma das maiores vergonhas da história da internet brasileira: filmaram o Ovelhera perdendo uma mulher e ele ganhou vários apelidos.",
+      "visual": "",
+      "ataques": [
+        {
+          "nome": "Humilhação ao Vivo",
+          "descricao": "Investida telegrafada em linha reta."
+        },
+        {
+          "nome": "Chuva de Venvance",
+          "descricao": "Anel de projéteis: solta comprimidos de Venvance em círculo."
+        }
+      ],
+      "frase_ao_aparecer": "Ovelha! Vem pra Curitiba de novo, ovelha! Prometo que eu não vou fazer aquilo de novo!",
+      "frase_ao_ser_derrotado": "Cadê meus remédios, mamãe Nana?",
+      "_nota": "Nome igual ao do Pokémon Surskit, com Y no final. Visual vem da foto."
+    },
+    {
+      "id": "morango",
+      "mapa": "sao_luis",
+      "atual_nome": "Morango",
+      "atual_titulo": "Boss Final de São Luís",
+      "atual_base": "Chefe exclusivo (não é mob comum). Vermelho, verde e amarelo, bem maior que os outros.",
+      "atual_ataques": [
+        "Investida telegrafada",
+        "Chuva de sementes (anel de projéteis)"
+      ],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "Ex do Ovelhera. Mora em São Luís, no Maranhão. Pentecostal fervorosa, de igreja com bandeira de Israel. Gosta de caranguejo.",
+      "historia_com_o_heroi": "O Ovelhera mudou muito por causa dela e largou as drogas. Viajou de Minas a São Luís, gastou muito dinheiro e ganhou só uns beijinhos (ele diz que ensinou ela a beijar), ficando de cantinho na cadeira. Ela dava foguinho nos comentários de todo mundo, menos nos dele. Depois traiu o Ovelhera com um tecladista e com o pastor Binaldo.",
+      "por_que_e_o_chefe_final": "O Ovelhera era muito apaixonado e mudou a vida por ela, então a traição e a humilhação foram o golpe mais forte. É o acerto de contas final.",
+      "visual": "",
+      "ataques": [
+        {
+          "nome": "Aula de Beijo",
+          "descricao": "Investida telegrafada em linha reta para dar o beijo."
+        },
+        {
+          "nome": "Foguinho no Varão",
+          "descricao": "Anel de projéteis: emojis de fogo saindo em círculo."
+        }
+      ],
+      "fases_da_luta_opcional": "Falas durante a luta: 'Ele tá lindo, mesmo com o cabelo lixo e com a barba torta' e 'Já chega, cabeça grávida'. Reserva: 'Caranguejada' como terceiro ataque ou fase.",
+      "frase_ao_aparecer": "Gabriel, gordo maldito!",
+      "frase_ao_ser_derrotado": "Você tá perdido na sua própria existência.",
+      "_nota": "Bem maior que os outros chefes. Visual vem da foto."
+    }
+  ],
+  "armas": [
+    {
+      "id": "pedra",
+      "atual_nome": "Pedra",
+      "atual_efeito": "Arremessa pedra no inimigo mais próximo. No nível 5 vira 4 pedregulhos que atravessam inimigos.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "surto",
+      "atual_nome": "Surto",
+      "atual_efeito": "Onda de dano em área ao redor do herói que empurra os inimigos.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "engrossar_voz",
+      "atual_nome": "Engrossar a Voz",
+      "atual_efeito": "Cone de onda sonora grave que varre e empurra hordas. No nível 4 solta eco para frente e para trás.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "professor_maconha",
+      "atual_nome": "Professor Maconha",
+      "atual_efeito": "Nuvem verde que dá dano contínuo e deixa inimigos lentos. Chega a 3 nuvens gigantes.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "chuva_tempero",
+      "atual_nome": "Chuva de Tempero",
+      "atual_efeito": "Meteoros de tempero mineiro caem em áreas aleatórias e explodem. Máximo: 'Tempestade de Sazon'.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "esculacho",
+      "atual_nome": "Esculacho",
+      "atual_efeito": "Orbes teleguiados que perseguem e ricocheteiam entre inimigos.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    }
+  ],
+  "armas_novas_opcional": [
+    {
+      "id": "",
+      "nome": "",
+      "como_funciona": "Ex: gira em volta, atira para trás, deixa rastro no chão, invoca ajudante...",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": ""
+    }
+  ],
+  "habilidades_passivas": [
+    {
+      "id": "velocidade_rasta",
+      "atual_nome": "Passada do Rasta",
+      "atual_efeito": "+12% de velocidade de movimento por nível (até +60%).",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "estoque_redbull",
+      "atual_nome": "Estoque de Red Bull",
+      "atual_efeito": "+25 de vida máxima e regeneração por nível.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "ima_xp",
+      "atual_nome": "Ímã da Live",
+      "atual_efeito": "Puxa XP e itens de mais longe (até +180% de alcance).",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "hype_live",
+      "atual_nome": "Hype do Chat",
+      "atual_efeito": "Todas as armas recarregam mais rápido (até -40%).",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    }
+  ],
+  "habilidades_passivas_novas_opcional": [
+    {
+      "id": "",
+      "nome": "",
+      "efeito": "",
+      "de_onde_vem_na_lore": ""
+    }
+  ],
+  "itens_coletaveis": [
+    {
+      "id": "xp",
+      "atual_nome": "Gemas de XP (pequena, média e grande)",
+      "atual_efeito": "Caem dos inimigos e enchem a barra de nível.",
+      "nome": "",
+      "visual": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "redbull",
+      "atual_nome": "Red Bull gelado",
+      "atual_efeito": "Cura e dá velocidade por alguns segundos. Cai de inimigos e também aparece espalhado pelo mapa.",
+      "nome": "",
+      "visual": "",
+      "frase_ao_pegar": ""
+    },
+    {
+      "id": "magnet",
+      "atual_nome": "Ímã da Live",
+      "atual_efeito": "Puxa todo o XP do mapa para o herói.",
+      "nome": "",
+      "visual": "",
+      "frase_ao_pegar": ""
+    },
+    {
+      "id": "fechar_live",
+      "atual_nome": "VOU FECHAR A LIVE!",
+      "atual_efeito": "Mata todos os inimigos comuns da tela e dá dano nos chefes.",
+      "nome": "",
+      "visual": "",
+      "frase_ao_pegar": ""
+    }
+  ],
+  "mensagens_do_jogo": {
+    "atual_inicio_de_fase": "Fase {numero}: {mapa}",
+    "atual_nova_onda": "Onda {numero}: a horda engrossou.",
+    "atual_portal_aberto": "Portal aberto para {proximo_mapa}! Entre ou aperte E.",
+    "atual_modo_infinito": "Modo Infinito liberado em São Luís!",
+    "atual_build_maxima": "Nível {n}: build máxima",
+    "inicio_de_fase": "Fase {numero}: {mapa}. Hater à vista!",
+    "nova_onda": "Onda {numero}: o Muro mandou reforço.",
+    "portal_aberto": "Portal aberto pra {proximo_mapa}! Entra ou aperta E, boi.",
+    "o_que_e_o_portal_na_lore": "É o jeito do Ovelhera viajar entre as cidades.",
+    "modo_infinito": "Modo Infinito liberado! O Muro nunca acaba.",
+    "build_maxima": "Nível {n}: Boi no auge."
+  },
+  "ideias_livres_opcional": "",
+  "_mobs_antigos_que_viraram_chefes": [
+    {
+      "id": "evostt",
+      "atual_nome": "Evostt",
+      "atual_tipo": "Perseguidor: rápido e agressivo, vem em horda desde o começo.",
+      "atual_cores": "Vermelho, preto e amarelo",
+      "nome": "",
+      "quem_e": "",
+      "por_que_ataca_o_heroi": "",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": []
+    },
+    {
+      "id": "lucas_podolski",
+      "atual_nome": "Lucas Podolski",
+      "atual_tipo": "Brigão: resistente e constante na perseguição (aparece a partir de 6s).",
+      "atual_cores": "Branco, preto e laranja",
+      "nome": "",
+      "quem_e": "",
+      "por_que_ataca_o_heroi": "",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": []
+    }
+  ],
+  "_chefes_antigos_que_viraram_haters": [
+    {
+      "id": "evangelion_guardiao",
+      "mapa": "ilha_avo_romeno",
+      "atual_nome": "Evangelion Guardião",
+      "atual_titulo": "Guardião da Ilha",
+      "atual_base": "Versão gigante do mob Evangelion. Aparece aos ~95s.",
+      "atual_ataques": [
+        "Investida: marca uma faixa no chão e avança em linha reta",
+        "Explosão: marca um anel e solta projéteis em círculo"
+      ],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "visual": "",
+      "ataques": [
+        {
+          "nome": "",
+          "descricao": ""
+        }
+      ],
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    },
+    {
+      "id": "zkug_overclock",
+      "mapa": "curitiba",
+      "atual_nome": "Zkug Overclock",
+      "atual_titulo": "Chefe de Curitiba",
+      "atual_base": "Versão gigante do mob Zkug. Aparece aos ~120s.",
+      "atual_ataques": [
+        "Investida telegrafada",
+        "Explosão em anel de projéteis"
+      ],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "visual": "",
+      "ataques": [
+        {
+          "nome": "",
+          "descricao": ""
+        }
+      ],
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    }
+  ],
+  "_mudancas_combinadas": [
+    "Chefes: Evostt (ilha), Lucas Podolski (Fabriciano), Shady (Rio), Surskity (Curitiba), Morango (São Luís). Cada mapa tem o campo 'chefe_novo'.",
+    "Evangelion e Zkug deixaram de ser chefes e são mobs. Evostt e Lucas deixaram de ser mobs (os blocos antigos estão em '_mobs_antigos_que_viraram_chefes').",
+    "Mobs: Evangelion, Zkug e Fubass em todos os mapas; Paraíba e Marcão em todos menos São Luís; Pastor Binaldo e Tecladista só em São Luís.",
+    "Mobs não têm fala, só os chefes.",
+    "Armas, passivas e itens ficam como estão no jogo (campos vazios)."
+  ],
+  "_pendencias": [
+    "Visual de todos os personagens e mobs (vem das fotos).",
+    "Títulos de Evostt, Lucas e Surskity, e nomes finais dos chefes Evostt e Lucas (os antigos não batem mais com o mapa).",
+    "Comportamento dos mobs Fubass e Paraíba, e a descrição curta para a página do jogo.",
+    "Confirmar 'Naque': é o nome da ilha ou da cidade?",
+    "Herança do Vovô (Shady): estrela de Davi + avô que fundou Israel pode ser lida como estereótipo antissemita."
+  ]
+}

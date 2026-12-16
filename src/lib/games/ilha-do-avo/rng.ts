@@ -3,6 +3,8 @@
  */
 export interface SeededRng {
   readonly seed: number;
+  /** Estado interno atual, para salvar e retomar a sequência de sorteios. */
+  getState(): number;
   next(): number;
   range(min: number, max: number): number;
   int(min: number, max: number): number;
@@ -10,9 +12,9 @@ export interface SeededRng {
   chance(probability: number): boolean;
 }
 
-export function createSeededRandom(seedInput: number): SeededRng {
+export function createSeededRandom(seedInput: number, resumeState?: number): SeededRng {
   const initialSeed = (seedInput >>> 0) || 0x9e3779b9;
-  let state = initialSeed;
+  let state = resumeState === undefined ? initialSeed : resumeState >>> 0;
 
   const next = (): number => {
     state = (state + 0x6d2b79f5) >>> 0;
@@ -23,6 +25,7 @@ export function createSeededRandom(seedInput: number): SeededRng {
 
   return {
     seed: initialSeed,
+    getState: () => state,
     next,
     range(min: number, max: number) {
       return min + next() * (max - min);

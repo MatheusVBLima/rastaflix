@@ -1,4 +1,6 @@
 import type {
+  DifficultyDefinition,
+  DifficultyId,
   EnemyArchetypeDefinition,
   EnemyArchetypeId,
   MapDefinition,
@@ -37,9 +39,13 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     difficultyMultiplier: 1.0,
     maxEnemiesBase: 145,
     bossSpawnSecond: 300,
-    bossArchetypeId: "evangelion",
-    bossDisplayName: "Evangelion Guardião",
-    bossTitle: "Guardião da Ilha",
+    bossArchetypeId: "evostt",
+    bossDisplayName: "Evostt",
+    bossTitle: "Piloto da Ilha",
+    bossSignature: {
+      name: "Sinal dos Anunnaki",
+      counter: "Quatro rajadas em cruz. Fique nas diagonais.",
+    },
     isFinalStage: false,
     nextMapId: "coronel_fabriciano",
     skyColor: 0x38bdf8,
@@ -70,9 +76,13 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     difficultyMultiplier: 1.28,
     maxEnemiesBase: 165,
     bossSpawnSecond: 330,
-    bossArchetypeId: "evostt",
-    bossDisplayName: "Evostt do Vale do Aço",
-    bossTitle: "Chefe de Fabriciano",
+    bossArchetypeId: "lucas_podolski",
+    bossDisplayName: "Lucas Podolski",
+    bossTitle: "General do Muro",
+    bossSignature: {
+      name: "Chamado do Muro",
+      counter: "Convoca um cerco com uma brecha. Saia pela abertura.",
+    },
     isFinalStage: false,
     nextMapId: "rio_de_janeiro",
     skyColor: 0xf59e0b,
@@ -102,9 +112,13 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     difficultyMultiplier: 1.55,
     maxEnemiesBase: 185,
     bossSpawnSecond: 360,
-    bossArchetypeId: "lucas_podolski",
-    bossDisplayName: "Lucas Podolski Camisa 10",
-    bossTitle: "Chefe da Orla",
+    bossArchetypeId: "shady",
+    bossDisplayName: "Shady",
+    bossTitle: "Playboy Carioca",
+    bossSignature: {
+      name: "Cobrança de Falta",
+      counter: "Três chutes rápidos na linha marcada. Corra para o lado.",
+    },
     isFinalStage: false,
     nextMapId: "curitiba",
     skyColor: 0x0ea5e9,
@@ -134,9 +148,13 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     difficultyMultiplier: 1.85,
     maxEnemiesBase: 200,
     bossSpawnSecond: 390,
-    bossArchetypeId: "zkug",
-    bossDisplayName: "Zkug Overclock",
-    bossTitle: "Chefe de Curitiba",
+    bossArchetypeId: "surskity",
+    bossDisplayName: "Surskity",
+    bossTitle: "Ao vivo em Curitiba",
+    bossSignature: {
+      name: "Live acelerada",
+      counter: "Fica mais rápido e atira sem parar por alguns segundos. Mantenha distância.",
+    },
     isFinalStage: false,
     nextMapId: "sao_luis",
     skyColor: 0x94a3b8,
@@ -169,6 +187,10 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     bossArchetypeId: "morango",
     bossDisplayName: "Morango",
     bossTitle: "Boss Final de São Luís",
+    bossSignature: {
+      name: "Repertório Completo",
+      counter: "Alterna os golpes dos quatro chefes anteriores. Use o que aprendeu em cada fase.",
+    },
     isFinalStage: true,
     nextMapId: null,
     skyColor: 0x4c1d95,
@@ -354,7 +376,51 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
   },
 };
 
+export const DIFFICULTIES: Record<DifficultyId, DifficultyDefinition> = {
+  normal: {
+    id: "normal",
+    label: "Normal",
+    description: "A campanha como foi desenhada.",
+    enemyHp: 1,
+    enemyDamage: 1,
+    enemySpeed: 1,
+    spawnRate: 1,
+    scoreMultiplier: 1,
+  },
+  hard: {
+    id: "hard",
+    label: "Difícil",
+    description: "Inimigos mais fortes e mais numerosos. Pontuação x1,5.",
+    enemyHp: 1.35,
+    enemyDamage: 1.25,
+    enemySpeed: 1.06,
+    spawnRate: 1.15,
+    scoreMultiplier: 1.5,
+  },
+  nightmare: {
+    id: "nightmare",
+    label: "Pesadelo",
+    description: "Hordas maiores, golpes que doem e chefes resistentes. Pontuação x2,2.",
+    enemyHp: 1.8,
+    enemyDamage: 1.6,
+    enemySpeed: 1.12,
+    spawnRate: 1.3,
+    scoreMultiplier: 2.2,
+  },
+};
+export const DIFFICULTY_LIST: readonly DifficultyDefinition[] = Object.values(DIFFICULTIES);
+
+/** O miniboss da fase aparece nesta fração do tempo até o chefe. */
+export const MINIBOSS_TIME_FRACTION = 0.45;
+/** Segundos de fase até o objetivo secundário aparecer. */
+export const OBJECTIVE_START_SECOND = 75;
+export const OBJECTIVE_HOLD_SECONDS = 14;
+export const OBJECTIVE_TIME_LIMIT = 50;
+
 export const EVOLUTION_LIMIT = 2;
+/** Por partida: quantas vezes dá para sortear as cartas de novo e quantas melhorias dá para banir. */
+export const REROLLS_PER_RUN = 2;
+export const BANISHES_PER_RUN = 2;
 export const PASSIVE_REQUIRED = 2;
 
 export const EVOLUTIONS: Record<WeaponId, { passive: PassiveId; name: string; effect: string }> = {
@@ -368,45 +434,44 @@ export const EVOLUTIONS: Record<WeaponId, { passive: PassiveId; name: string; ef
 
 export const PASSIVE_LIST: readonly PassiveDefinition[] = Object.values(PASSIVE_DEFINITIONS);
 
+const stageBoss = {
+  isBoss: true, role: "boss", baseHp: 2240, damage: 18, radius: 0.8, xpValue: 0, scoreValue: 1200,
+  scale: 1.1, minSpawnSecond: Infinity, spawnWeight: 0,
+} as const;
+
 /**
  * Definições imutáveis de inimigos (fáceis de expandir ou trocar visuais depois).
  */
 export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDefinition> = {
-  evostt: {
-    id: "evostt",
-    name: "Evostt",
-    isBoss: false,
-    role: "chaser",
-    baseHp: 22,
-    speed: 3.88,
-    damage: 8,
-    radius: 0.65,
-    xpValue: 2,
-    scoreValue: 25,
-    primaryColor: 0xef4444,
-    secondaryColor: 0x18181b,
-    accentColor: 0xfacc15,
-    scale: 0.95,
-    minSpawnSecond: 0,
-    spawnWeight: 1.4,
+  fubass: {
+    id: "fubass", name: "Fubass", isBoss: false, role: "chaser",
+    baseHp: 22, speed: 3.88, damage: 8, radius: 0.65, xpValue: 2, scoreValue: 25,
+    primaryColor: 0x966149, secondaryColor: 0x918984, accentColor: 0xfff9e9,
+    scale: 0.95, minSpawnSecond: 0, spawnWeight: 1.4,
   },
-  lucas_podolski: {
-    id: "lucas_podolski",
-    name: "Lucas Podolski",
-    isBoss: false,
-    role: "bruiser",
-    baseHp: 38,
-    speed: 3.5,
-    damage: 13,
-    radius: 0.78,
-    xpValue: 3,
-    scoreValue: 40,
-    primaryColor: 0xf8fafc,
-    secondaryColor: 0x111827,
-    accentColor: 0xf59e0b,
-    scale: 1.08,
-    minSpawnSecond: 6,
-    spawnWeight: 1.05,
+  paraiba: {
+    id: "paraiba", name: "Paraíba", isBoss: false, role: "bruiser",
+    baseHp: 38, speed: 3.5, damage: 13, radius: 0.78, xpValue: 3, scoreValue: 40,
+    primaryColor: 0xe52034, secondaryColor: 0x131216, accentColor: 0xfff9e9,
+    scale: 1.08, minSpawnSecond: 6, spawnWeight: 1.05,
+  },
+  marcao: {
+    id: "marcao", name: "Markaum", isBoss: false, role: "skirmisher",
+    baseHp: 32, speed: 3.35, damage: 12, radius: 0.71, xpValue: 3, scoreValue: 42,
+    primaryColor: 0xf28e1d, secondaryColor: 0x482d27, accentColor: 0xe5e8ff,
+    scale: 1, minSpawnSecond: 20, spawnWeight: 0.42, rangedCooldown: 3.8, rangedDistance: 10,
+  },
+  pastor_binaldo: {
+    id: "pastor_binaldo", name: "Pastor Binaldo", isBoss: false, role: "support",
+    baseHp: 44, speed: 3.4, damage: 9, radius: 0.75, xpValue: 4, scoreValue: 55,
+    primaryColor: 0xfff6d9, secondaryColor: 0x263959, accentColor: 0xffbe35,
+    scale: 1.06, minSpawnSecond: 10, spawnWeight: 0.32, rangedCooldown: 4.8,
+  },
+  tecladista: {
+    id: "tecladista", name: "Tecladista", isBoss: false, role: "support",
+    baseHp: 37, speed: 3.55, damage: 9, radius: 0.77, xpValue: 4, scoreValue: 55,
+    primaryColor: 0x212130, secondaryColor: 0xffffff, accentColor: 0xff2635,
+    scale: 1.04, minSpawnSecond: 16, spawnWeight: 0.4, rangedCooldown: 5.2,
   },
   evangelion: {
     id: "evangelion",
@@ -437,7 +502,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDefinition
     radius: 0.7,
     xpValue: 4,
     scoreValue: 55,
-    primaryColor: 0x06b6d4,
+    primaryColor: 0xb52639,
     secondaryColor: 0x0f172a,
     accentColor: 0x38bdf8,
     scale: 1.0,
@@ -445,6 +510,22 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDefinition
     spawnWeight: 0.8,
     rangedCooldown: 3.1,
     rangedDistance: 13.5,
+  },
+  evostt: {
+    ...stageBoss, id: "evostt", name: "Evostt", speed: 2.8, radius: 0.95, scale: 1.24,
+    primaryColor: 0x47eda8, secondaryColor: 0x2b2651, accentColor: 0xeaff65,
+  },
+  lucas_podolski: {
+    ...stageBoss, id: "lucas_podolski", name: "Lucas Podolski", speed: 3.88,
+    primaryColor: 0x5b683d, secondaryColor: 0x2b3022, accentColor: 0xf3cb54,
+  },
+  shady: {
+    ...stageBoss, id: "shady", name: "Shady", speed: 3.5,
+    primaryColor: 0xaddefb, secondaryColor: 0x1d3051, accentColor: 0xd53149,
+  },
+  surskity: {
+    ...stageBoss, id: "surskity", name: "Surskity", speed: 4,
+    primaryColor: 0xff89bf, secondaryColor: 0x215785, accentColor: 0x1eefef,
   },
   morango: {
     id: "morango",
@@ -461,18 +542,20 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDefinition
     primaryColor: 0xe11d48,
     secondaryColor: 0x16a34a,
     accentColor: 0xfde047,
-    scale: 2.05,
+    scale: 2.55,
     minSpawnSecond: 9999,
     spawnWeight: 0,
   },
 };
 
-export const COMMON_ENEMY_IDS: readonly EnemyArchetypeId[] = [
-  "evostt",
-  "lucas_podolski",
-  "evangelion",
-  "zkug",
-];
+const roadHorde = ["fubass", "paraiba", "marcao", "evangelion", "zkug"] as const;
+export const HORDE_BY_MAP: Record<MapId, readonly EnemyArchetypeId[]> = {
+  ilha_avo_romeno: roadHorde,
+  coronel_fabriciano: roadHorde,
+  rio_de_janeiro: roadHorde,
+  curitiba: roadHorde,
+  sao_luis: ["fubass", "evangelion", "zkug", "pastor_binaldo", "tecladista"],
+};
 
 /** Curva de XP necessária por nível (ritmo estilo Vampire Survivors). */
 export function xpRequiredForLevel(level: number): number {

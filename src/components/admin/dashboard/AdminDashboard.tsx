@@ -390,6 +390,87 @@ export function AdminDashboard({ data }: { data: AdminDashboardData }) {
           </BarChart>
         </ChartContainer>
       </Tile>
+
+      {/* Equilíbrio do Ovelhera Survivors */}
+      <Tile
+        className="sm:col-span-2 lg:col-span-4"
+        title="Equilíbrio do Ovelhera Survivors"
+        description={`${games.balance.campaignRuns} campanhas oficiais · ${Math.round(games.balance.campaignWinRate * 100)}% de vitória · treino e desafio semanal ficam fora`}
+      >
+        {games.balance.campaignRuns === 0 ? (
+          <EmptyTile>Nenhuma campanha registrada ainda.</EmptyTile>
+        ) : (
+          <div className="grid gap-6 lg:grid-cols-2">
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <caption className="mb-2 text-left text-xs font-medium text-muted-foreground">
+                  Onde as campanhas terminam
+                </caption>
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="py-1.5 pr-3 font-medium">Fase</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Chegaram</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Derrotas</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Abandonos</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">Tempo médio</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y tabular-nums">
+                  {games.balance.stages.map((stage) => (
+                    <tr key={stage.mapId}>
+                      <td className="py-1.5 pr-3">{stage.name}</td>
+                      <td className="px-2 py-1.5 text-right">{stage.reached}</td>
+                      <td className="px-2 py-1.5 text-right">{stage.defeats}</td>
+                      <td className="px-2 py-1.5 text-right">{stage.abandons}</td>
+                      <td className="py-1.5 pl-2 text-right text-muted-foreground">
+                        {stage.avgSeconds ? `${Math.floor(stage.avgSeconds / 60)}:${String(stage.avgSeconds % 60).padStart(2, "0")}` : "-"}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm">
+                <caption className="mb-2 text-left text-xs font-medium text-muted-foreground">
+                  Armas e evoluções
+                </caption>
+                <thead>
+                  <tr className="border-b text-left text-xs text-muted-foreground">
+                    <th className="py-1.5 pr-3 font-medium">Arma</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Usada</th>
+                    <th className="px-2 py-1.5 text-right font-medium">Evoluiu</th>
+                    <th className="py-1.5 pl-2 text-right font-medium">Vitórias evoluída</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y tabular-nums">
+                  {games.balance.weapons.map((weapon) => (
+                    <tr key={weapon.id}>
+                      <td className="py-1.5 pr-3">{weapon.name}</td>
+                      <td className="px-2 py-1.5 text-right">{weapon.picked}</td>
+                      <td className="px-2 py-1.5 text-right">{weapon.evolved}</td>
+                      <td className="py-1.5 pl-2 text-right">{weapon.evolvedWins}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <p className="mt-3 text-xs text-muted-foreground">
+                Por dificuldade:{" "}
+                {games.balance.difficulties
+                  .map((d) => `${d.id === "normal" ? "Normal" : d.id === "hard" ? "Difícil" : "Pesadelo"} ${d.wins}/${d.runs}`)
+                  .join(" · ")}{" "}
+                (vitórias/partidas)
+              </p>
+            </div>
+          </div>
+        )}
+        {games.balance.unverified.total > 0 && (
+          <p className="rounded-lg border border-amber-500/40 bg-amber-500/5 px-3 py-2 text-xs">
+            {games.balance.unverified.total} partidas fora do ranking por inconsistência:{" "}
+            {games.balance.unverified.byFlag.map((f) => `${f.flag} (${f.count})`).join(", ")}
+          </p>
+        )}
+      </Tile>
     </div>
   );
 }

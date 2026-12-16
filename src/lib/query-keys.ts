@@ -44,7 +44,11 @@ export const queryKeys = {
   },
   games: {
     all: ["games"] as const,
-    leaderboard: (gameSlug: string) => ["games", "leaderboard", gameSlug] as const,
+    leaderboard: (gameSlug: string, board: string = "campaign") =>
+      ["games", "leaderboard", gameSlug, board] as const,
+    myRank: (gameSlug: string, board: string, userId: string) =>
+      ["games", "myRank", gameSlug, board, userId] as const,
+    career: (gameSlug: string, userId: string) => ["games", "career", gameSlug, userId] as const,
     userBest: (gameSlug: string, userId: string) =>
       ["games", "userBest", gameSlug, userId] as const,
   },

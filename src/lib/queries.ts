@@ -16,6 +16,9 @@ import {
   ClipePlatform,
   StreamerConfig,
   UserAchievement,
+  GameBoard,
+  GameLeaderboardData,
+  GameLeaderboardEntry,
   GameScoreEntry,
 } from "./types";
 
@@ -883,55 +886,50 @@ export async function fetchUserAchievements(
 // ========================================
 
 /**
- * Busca o ranking de um jogo no Supabase, retornando a melhor partida de cada jogador.
+ * Busca uma classificação do jogo. A melhor partida de cada jogador é escolhida no
+ * banco (função game_leaderboard) antes do limite. Com `userId`, a linha desse jogador
+ * vem em `me` mesmo fora do Top N, com a posição real.
+ *
+ * Lança erro em falha de consulta, para a UI distinguir "falhou" de "ranking vazio".
  */
 export async function fetchGameLeaderboard(
   gameSlug: string,
-  limit = 15
-): Promise<GameScoreEntry[]> {
-  if (!gameSlug) return [];
+  limit = 15,
+  board: GameBoard = "campaign",
+  userId?: string | null,
+  week?: string | null,
+  since?: string | null
+): Promise<GameLeaderboardData> {
+  const empty: GameLeaderboardData = { entries: [], me: null, totalPlayers: 0 };
+  if (!gameSlug) return empty;
 
-  try {
-    const supabase = getSupabaseClientDirect();
-    const { data, error } = await supabase
-      .from("game_scores")
-      .select(
-        "id, game_slug, user_id, player_name, player_avatar, score, kills, level_reached, survival_seconds, bosses_defeated, weapons_used, seed, created_at"
-      )
-      .eq("game_slug", gameSlug)
-      .order("score", { ascending: false })
-      .order("survival_seconds", { ascending: false })
-      .limit(Math.max(limit * 4, 60));
+  const supabase = getSupabaseClientDirect();
+  const { data, error } = await supabase.rpc("game_leaderboard", {
+    p_game_slug: gameSlug,
+    p_board: board,
+    p_limit: limit,
+    p_user_id: userId ?? null,
+    p_week: week ?? null,
+    p_since: since ?? null,
+  });
 
-    if (error) {
-      // Tabela ainda não aplicada no banco remoto
-      if (error.code === "42P01" || error.code === "PGRST205") {
-        return [];
-      }
-      console.error("Erro ao buscar ranking do jogo:", error);
-      return [];
-    }
-
-    if (!data) return [];
-
-    // Mantém apenas o melhor recorde por jogador no ranking
-    const bestByUser = new Map<string, GameScoreEntry>();
-    for (const row of data) {
-      if (bestByUser.has(row.user_id)) continue;
-      bestByUser.set(row.user_id, {
-        ...row,
-        weapons_used: Array.isArray(row.weapons_used)
-          ? row.weapons_used.map(String)
-          : [],
-      });
-      if (bestByUser.size >= limit) break;
-    }
-
-    return Array.from(bestByUser.values());
-  } catch (e) {
-    console.error("Exceção ao buscar ranking do jogo:", e);
-    return [];
+  if (error) {
+    console.error("Erro ao buscar ranking do jogo:", error);
+    throw new Error("Não foi possível carregar o ranking.");
   }
+
+  const rows: GameLeaderboardEntry[] = ((data ?? []) as GameLeaderboardEntry[]).map((row) => ({
+    ...row,
+    rank: Number(row.rank),
+    total_players: Number(row.total_players),
+    weapons_used: Array.isArray(row.weapons_used) ? row.weapons_used.map(String) : [],
+  }));
+
+  return {
+    entries: rows.filter((row) => row.rank <= limit),
+    me: userId ? (rows.find((row) => row.user_id === userId) ?? null) : null,
+    totalPlayers: rows[0]?.total_players ?? 0,
+  };
 }
 
 /**

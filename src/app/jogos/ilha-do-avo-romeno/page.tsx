@@ -7,11 +7,12 @@ import { PageTransition, RevealTransition } from "@/components/layout/PageTransi
 import { Button } from "@/components/ui/button";
 import { fetchGameLeaderboard } from "@/lib/queries";
 import { queryKeys } from "@/lib/query-keys";
+import { RUN_STORY } from "@/lib/games/ilha-do-avo/lore";
 import { GAME_SLUG } from "@/lib/games/ilha-do-avo/types";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata(
-  "Ovelhera Survivors: Ilha do Avô Romeno",
+  `Ovelhera Survivors – ${RUN_STORY.subtitle}`,
   "Sobreviva às hordas na Ilha do Avô Romeno e dispute o ranking global.",
   "/jogos/ilha-do-avo-romeno"
 );
@@ -33,7 +34,7 @@ export default async function IlhaDoAvoRomenoPage() {
       <div className="container mx-auto space-y-6 px-4 py-8 md:px-6">
         <PageHeader
           title="Ovelhera Survivors"
-          description="5 fases, da Ilha do Avô Romeno até a batalha final contra a Morango em São Luís."
+          description={`${RUN_STORY.subtitle} · ${RUN_STORY.motto}`}
           aside={
             <Button variant="outline" size="sm" asChild>
               <Link href="/jogos">

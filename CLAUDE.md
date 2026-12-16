@@ -11,7 +11,8 @@ Rastaflix is a Next.js 15 application built with TypeScript, Clerk authenticatio
 ```bash
 npm run dev      # Development server (Turbopack)
 npm run build    # Production build
-npm run lint     # Lint codebase
+npm run typecheck # Type-check (tsc --noEmit)
+npm test         # Game rule tests (node --test, tests/*.test.ts)
 ```
 
 ## Architecture Overview

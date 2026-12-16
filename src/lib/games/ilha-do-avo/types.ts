@@ -1,3 +1,5 @@
+import type { CueLevels } from "./audio";
+
 export type GamePhase = "title" | "playing" | "levelup" | "paused" | "victory" | "gameover";
 
 export type QualityLevel = "high" | "low";
@@ -26,9 +28,19 @@ export type PassiveId =
 export type EnemyArchetypeId =
   | "evostt"
   | "lucas_podolski"
+  | "shady"
+  | "surskity"
+  | "tecladista"
+  | "pastor_binaldo"
+  | "marcao"
+  | "paraiba"
+  | "fubass"
   | "evangelion"
   | "zkug"
   | "morango";
+
+/** Golpe exclusivo de cada chefe de fase. A Morango alterna entre todos. */
+export type BossSpecialKind = "cruz" | "reforcos" | "falta" | "overclock";
 
 export type PickupKind = "chest" | "xp_small" | "xp_medium" | "xp_big" | "redbull" | "magnet" | "fechar_live";
 
@@ -47,6 +59,8 @@ export interface MapDefinition {
   readonly bossArchetypeId: EnemyArchetypeId;
   readonly bossDisplayName: string;
   readonly bossTitle: string;
+  /** Golpe exclusivo do chefe: nome e como o jogador responde a ele. */
+  readonly bossSignature: { readonly name: string; readonly counter: string };
   readonly isFinalStage: boolean;
   readonly nextMapId: MapId | null;
   readonly skyColor: number;
@@ -85,7 +99,7 @@ export interface EnemyArchetypeDefinition {
   readonly name: string;
   readonly title?: string;
   readonly isBoss: boolean;
-  readonly role: "chaser" | "bruiser" | "tank" | "skirmisher" | "boss";
+  readonly role: "chaser" | "bruiser" | "tank" | "skirmisher" | "support" | "boss";
   readonly baseHp: number;
   readonly speed: number;
   readonly damage: number;
@@ -170,7 +184,77 @@ export interface PortalSnapshot {
   readonly distance: number;
 }
 
+export const MAP_IDS = [
+  "ilha_avo_romeno",
+  "coronel_fabriciano",
+  "rio_de_janeiro",
+  "curitiba",
+  "sao_luis",
+] as const satisfies readonly MapId[];
+
+/** Incrementar sempre que uma mudança de regras tornar pontuações incomparáveis. */
+export const RULES_VERSION = 1;
+
+export type RunMode = "campaign" | "endless";
+export type DifficultyId = "normal" | "hard" | "nightmare";
+export const DIFFICULTY_IDS = ["normal", "hard", "nightmare"] as const satisfies readonly DifficultyId[];
+
+export interface DifficultyDefinition {
+  readonly id: DifficultyId;
+  readonly label: string;
+  readonly description: string;
+  readonly enemyHp: number;
+  readonly enemyDamage: number;
+  readonly enemySpeed: number;
+  readonly spawnRate: number;
+  /** Multiplicador da pontuação final: mais risco, mais pontos */
+  readonly scoreMultiplier: number;
+}
+export type RunOutcome = "victory" | "defeat" | "abandoned";
+
+export interface RunLoadout {
+  readonly weapons: { id: WeaponId; level: number; evolved: boolean }[];
+  readonly passives: { id: PassiveId; level: number }[];
+}
+
+export interface RunStats {
+  /** Dano causado por habilidade (id da arma, ou "fechar_live"), maior primeiro */
+  readonly damageDealt: { id: string; amount: number }[];
+  /** Dano recebido por origem (nome do inimigo ou do golpe), maior primeiro */
+  readonly damageTaken: { source: string; amount: number }[];
+  readonly chestsOpened: number;
+  /** Chefes derrotados sem o herói tomar dano durante a luta */
+  readonly flawlessBosses: number;
+  readonly minibossesDefeated: number;
+  readonly objectivesCompleted: number;
+}
+
+/** Objetivo secundário opcional da fase, mostrado no HUD enquanto ativo. */
+export interface ObjectiveSnapshot {
+  readonly label: string;
+  /** 0 a 1 */
+  readonly progress: number;
+  readonly secondsLeft: number;
+  readonly distance: number;
+  readonly angle: number;
+  readonly inside: boolean;
+}
+
 export interface RunSummary {
+  /** ID estável da partida; a continuação no infinito mantém o mesmo. */
+  readonly runId: string;
+  readonly rulesVersion: number;
+  readonly mode: RunMode;
+  readonly outcome: RunOutcome;
+  readonly startMapId: MapId;
+  readonly mapId: MapId;
+  readonly loadout: RunLoadout;
+  readonly stats: RunStats;
+  readonly difficulty: DifficultyId;
+  /** Semana do desafio semanal ("2026-W51"), ou null em partidas livres */
+  readonly challengeWeek: string | null;
+  /** Arma com que a partida começou */
+  readonly startWeapon: WeaponId;
   readonly score: number;
   readonly kills: number;
   readonly level: number;
@@ -181,6 +265,105 @@ export interface RunSummary {
   readonly mapName: string;
   readonly victory: boolean;
   readonly seed: number;
+}
+
+/** Incrementar quando o formato do salvamento mudar; saves antigos são descartados. */
+export const SAVE_VERSION = 1;
+
+export interface SavedEnemy {
+  readonly archetypeId: EnemyArchetypeId;
+  readonly isBoss: boolean;
+  readonly isFinalBoss: boolean;
+  readonly displayName: string;
+  readonly displayTitle: string;
+  readonly bossTier: number;
+  readonly baseScale: number;
+  readonly x: number;
+  readonly z: number;
+  readonly hp: number;
+  readonly maxHp: number;
+  readonly speed: number;
+  readonly damage: number;
+  readonly radius: number;
+  readonly attackCooldown: number;
+  readonly isMiniboss?: boolean;
+  readonly hasteRemaining?: number;
+}
+
+export interface SavedPickup {
+  readonly kind: PickupKind;
+  readonly x: number;
+  readonly z: number;
+  readonly xpValue: number;
+  readonly magnetized: boolean;
+  readonly landmark?: string;
+}
+
+/**
+ * Partida em andamento, salva localmente. Guarda o que define o progresso
+ * (herói, build, relógio, sorteios, inimigos, baús, portal). Projéteis, áreas
+ * de perigo e efeitos visuais são transitórios e recomeçam vazios na retomada.
+ */
+export interface SavedRun {
+  readonly version: number;
+  readonly rulesVersion: number;
+  readonly savedAt: number;
+  readonly runId: string;
+  readonly seed: number;
+  readonly rngState: number;
+  readonly fxRngState: number;
+  readonly rewardsState: number;
+  /** Fase em que a partida reabre. Uma partida salva "jogando" reabre pausada. */
+  readonly phase: "paused" | "levelup" | "victory";
+  readonly mapId: MapId;
+  readonly startMapId: MapId;
+  readonly elapsedSeconds: number;
+  readonly stageElapsedSeconds: number;
+  readonly wave: number;
+  readonly score: number;
+  readonly kills: number;
+  readonly bossesDefeated: number;
+  readonly stageBossSpawned: boolean;
+  readonly endlessMode: boolean;
+  readonly endlessBossTimer: number;
+  readonly bossTierCounter: number;
+  readonly spawnTimer: number;
+  readonly worldRedBullTimer: number;
+  readonly nextDanger: number;
+  readonly player: {
+    readonly x: number;
+    readonly z: number;
+    readonly facing: number;
+    readonly hp: number;
+    readonly maxHp: number;
+    readonly xp: number;
+    readonly level: number;
+    readonly xpToNext: number;
+    readonly redBullBoostTimer: number;
+    readonly lastDamageSource: string;
+  };
+  readonly weapons: [WeaponId, number][];
+  readonly passives: [PassiveId, number][];
+  readonly evolutions: WeaponId[];
+  readonly weaponCooldowns: [WeaponId, number][];
+  readonly upgradeChoices: UpgradeChoice[];
+  readonly damageDealt?: [string, number][];
+  readonly damageTaken?: [string, number][];
+  readonly rerollsLeft?: number;
+  readonly banishesLeft?: number;
+  readonly banished?: (WeaponId | PassiveId)[];
+  readonly difficulty?: DifficultyId;
+  readonly challengeWeek?: string | null;
+  readonly startWeapon?: WeaponId;
+  readonly endlessBossKills?: number;
+  readonly stageMinibossSpawned?: boolean;
+  readonly stageObjectiveDone?: boolean;
+  readonly counters?: { chests: number; flawless: number; minibosses: number; objectives: number };
+  readonly enemies: SavedEnemy[];
+  readonly pickups: SavedPickup[];
+  readonly portal: { readonly x: number; readonly z: number } | null;
+  /** Resumo usado para registrar a partida como abandonada se o jogador descartá-la. */
+  readonly abandonSummary: RunSummary;
 }
 
 export interface HudSnapshot {
@@ -205,9 +388,16 @@ export interface HudSnapshot {
   readonly weapons: EquippedSlotSnapshot[];
   readonly passives: EquippedSlotSnapshot[];
   readonly upgradeChoices: UpgradeChoice[];
+  readonly rerollsLeft: number;
+  readonly banishesLeft: number;
+  readonly banished: (WeaponId | PassiveId)[];
+  readonly difficulty: DifficultyId;
+  readonly challengeWeek: string | null;
+  readonly objective: ObjectiveSnapshot | null;
   readonly boss: BossHudSnapshot | null;
   readonly portal: PortalSnapshot | null;
   readonly minimap: MinimapSnapshot;
+  readonly speech: { speaker: string; line: string } | null;
   readonly banner: FloatingBanner | null;
   readonly damageNumbers: DamageNumberSnapshot[];
   readonly summary: RunSummary | null;
@@ -218,6 +408,7 @@ export interface HudSnapshot {
   readonly hurt: number;
   readonly music: number;
   readonly effects: number;
+  readonly cueLevels: CueLevels;
   readonly enemyCount: number;
   readonly quality: QualityLevel;
   readonly muted: boolean;

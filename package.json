@@ -10,6 +10,7 @@
     "build": "next build",
     "start": "next start",
     "typecheck": "tsc --noEmit",
+    "test": "node --import ./tests/register.mjs --test \"tests/*.test.ts\"",
     "db:link": "supabase link fptyazmetqkuugmbmrij",
     "db:status": "supabase migration list --remote",
     "db:push": "supabase db push --remote",

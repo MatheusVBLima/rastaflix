@@ -1,0 +1,472 @@
+{
+  "_como_preencher": [
+    "Cada item tem campos 'atual_*' (o que o jogo tem HOJE, só para referência, não precisa mexer) e campos vazios (\"\") ou listas vazias ([]) para você preencher.",
+    "Se quiser manter o que já existe, deixe o campo vazio que eu uso o valor atual.",
+    "Pode adicionar itens novos nas listas (mobs, chefes, armas, mapas) copiando um bloco existente e trocando o 'id' (sem acento e sem espaço, ex: 'cobra_do_chat').",
+    "Campos com 'opcional' no nome podem ficar vazios.",
+    "Números de balanceamento (vida, dano, velocidade) ficam comigo; aqui o foco é nome, quem é, visual, falas e história."
+  ],
+
+  "jogo": {
+    "atual_nome": "Ovelhera Survivors",
+    "atual_subtitulo": "Ilha do Avô Romeno",
+    "atual_descricao": "5 fases, da Ilha do Avô Romeno até a batalha final contra a Morango em São Luís.",
+    "nome": "",
+    "subtitulo": "",
+    "frase_de_efeito": "",
+    "descricao_curta_para_pagina": ""
+  },
+
+  "lore_geral": {
+    "premissa": "",
+    "por_que_o_heroi_esta_lutando": "",
+    "antagonista_principal": "",
+    "o_que_sao_as_hordas": "",
+    "por_que_ele_viaja_de_cidade_em_cidade": "",
+    "tom_do_jogo_opcional": "",
+    "texto_de_abertura": "",
+    "texto_ao_morrer": "",
+    "texto_de_vitoria_final": "",
+    "texto_do_modo_infinito_opcional": "",
+    "piadas_internas_e_referencias_da_live_opcional": []
+  },
+
+  "personagem_principal": {
+    "id": "ovelhera",
+    "atual_nome": "Ovelhera",
+    "atual_visual": "Cabelo afro volumoso, cavanhaque, argolinhas, camiseta amarela do Bob Marley, shorts vermelho estilo Jordan com losango lateral e tênis chunky preto. Ganha uma aura de Red Bull quando pega latinha.",
+    "atual_status": "110 de vida, velocidade média, coleta XP num raio curto.",
+    "nome": "",
+    "apelidos": [],
+    "quem_e": "",
+    "historia": "",
+    "personalidade": "",
+    "visual": "",
+    "bordoes_e_falas": {
+      "ao_comecar_fase": [],
+      "ao_subir_de_nivel": [],
+      "ao_tomar_dano": [],
+      "ao_derrotar_chefe": [],
+      "ao_morrer": []
+    }
+  },
+
+  "mapas": [
+    {
+      "id": "ilha_avo_romeno",
+      "ordem": 1,
+      "atual_nome": "Ilha do Avô Romeno",
+      "atual_subtitulo": "Fase 1 • O Começo",
+      "atual_regiao": "Romênia / Caribe",
+      "atual_descricao": "Ilha gigante cercada pelo mar com a pista de pouso, bandeiras da Romênia, farol e o píer do tesouro.",
+      "atual_pontos_marcantes": ["Praça da Romênia", "Pista do Avião", "Píer do Tesouro", "Farol do Avô"],
+      "atual_chefe": "evangelion_guardiao",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": ""
+    },
+    {
+      "id": "coronel_fabriciano",
+      "ordem": 2,
+      "atual_nome": "Coronel Fabriciano",
+      "atual_subtitulo": "Fase 2 • Terra Mãe do Vale do Aço",
+      "atual_regiao": "Minas Gerais",
+      "atual_descricao": "Centro de Fabriciano cercado pela Serra dos Cocais: Praça da Estação, Co-Catedral em formato de tenda, Matriz de São Sebastião e Monumento Terra Mãe.",
+      "atual_pontos_marcantes": ["Praça da Estação", "Co-Catedral de São Sebastião", "Matriz de São Sebastião", "Sobrado dos Pereira", "Monumento Terra Mãe"],
+      "atual_chefe": "evostt_do_vale_do_aco",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": ""
+    },
+    {
+      "id": "rio_de_janeiro",
+      "ordem": 3,
+      "atual_nome": "Rio de Janeiro",
+      "atual_subtitulo": "Fase 3 • Cidade Maravilhosa",
+      "atual_regiao": "Rio de Janeiro",
+      "atual_descricao": "Calçadão de ondas de Copacabana e Arcos da Lapa sob o olhar do Cristo Redentor e do Pão de Açúcar.",
+      "atual_pontos_marcantes": ["Calçadão de Copacabana", "Arcos da Lapa", "Cristo Redentor", "Pão de Açúcar"],
+      "atual_chefe": "lucas_podolski_camisa_10",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": ""
+    },
+    {
+      "id": "curitiba",
+      "ordem": 4,
+      "atual_nome": "Curitiba",
+      "atual_subtitulo": "Fase 4 • Capital das Araucárias",
+      "atual_regiao": "Paraná",
+      "atual_descricao": "Hordas entre a Estufa do Jardim Botânico, o Museu do Olho (MON), Estação-Tubo com Biarticulado e um bosque de araucárias.",
+      "atual_pontos_marcantes": ["Estufa do Jardim Botânico", "Museu do Olho (MON)", "Estação-Tubo & Biarticulado", "Bosque de Araucárias"],
+      "atual_chefe": "zkug_overclock",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": ""
+    },
+    {
+      "id": "sao_luis",
+      "ordem": 5,
+      "atual_nome": "São Luís",
+      "atual_subtitulo": "Fase Final • Centro Histórico",
+      "atual_regiao": "Maranhão",
+      "atual_descricao": "Centro Histórico de São Luís: casarões de azulejos da Rua Portugal, Palácio dos Leões, Catedral da Sé e o confronto final contra a Morango.",
+      "atual_pontos_marcantes": ["Palácio dos Leões", "Rua Portugal (Azulejos)", "Catedral da Sé", "Praça do Bumba Meu Boi"],
+      "atual_chefe": "morango",
+      "nome": "",
+      "subtitulo": "",
+      "regiao": "",
+      "por_que_o_heroi_esta_aqui": "",
+      "descricao": "",
+      "pontos_marcantes": [],
+      "clima_e_horario": "",
+      "musica_ou_clima_sonoro_opcional": "",
+      "segredo_ou_easter_egg_opcional": ""
+    }
+  ],
+
+  "inimigos_comuns": [
+    {
+      "id": "evostt",
+      "atual_nome": "Evostt",
+      "atual_tipo": "Perseguidor: rápido e agressivo, vem em horda desde o começo.",
+      "atual_cores": "Vermelho, preto e amarelo",
+      "nome": "",
+      "quem_e": "",
+      "por_que_ataca_o_heroi": "",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": []
+    },
+    {
+      "id": "lucas_podolski",
+      "atual_nome": "Lucas Podolski",
+      "atual_tipo": "Brigão: resistente e constante na perseguição (aparece a partir de 6s).",
+      "atual_cores": "Branco, preto e laranja",
+      "nome": "",
+      "quem_e": "",
+      "por_que_ataca_o_heroi": "",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": []
+    },
+    {
+      "id": "evangelion",
+      "atual_nome": "Evangelion",
+      "atual_tipo": "Tanque: lento, pesado, dá bastante XP (aparece a partir de 24s).",
+      "atual_cores": "Roxo, verde e laranja",
+      "nome": "",
+      "quem_e": "",
+      "por_que_ataca_o_heroi": "",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": []
+    },
+    {
+      "id": "zkug",
+      "atual_nome": "Zkug",
+      "atual_tipo": "Atirador: mantém distância média e dispara projéteis azuis (aparece a partir de 40s).",
+      "atual_cores": "Ciano, azul-escuro e azul-claro",
+      "nome": "",
+      "quem_e": "",
+      "como_e_o_tiro_dele": "",
+      "por_que_ataca_o_heroi": "",
+      "visual": "",
+      "som_ou_frase_opcional": "",
+      "em_quais_mapas_aparece": []
+    }
+  ],
+
+  "inimigos_novos_opcional": [
+    {
+      "id": "",
+      "nome": "",
+      "quem_e": "",
+      "comportamento": "Ex: corre em linha reta, explode ao morrer, foge, atira, se divide em dois...",
+      "visual": "",
+      "em_quais_mapas_aparece": []
+    }
+  ],
+
+  "chefes": [
+    {
+      "id": "evangelion_guardiao",
+      "mapa": "ilha_avo_romeno",
+      "atual_nome": "Evangelion Guardião",
+      "atual_titulo": "Guardião da Ilha",
+      "atual_base": "Versão gigante do mob Evangelion. Aparece aos ~95s.",
+      "atual_ataques": ["Investida: marca uma faixa no chão e avança em linha reta", "Explosão: marca um anel e solta projéteis em círculo"],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "visual": "",
+      "ataques": [
+        { "nome": "", "descricao": "" }
+      ],
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    },
+    {
+      "id": "evostt_do_vale_do_aco",
+      "mapa": "coronel_fabriciano",
+      "atual_nome": "Evostt do Vale do Aço",
+      "atual_titulo": "Chefe de Fabriciano",
+      "atual_base": "Versão gigante do mob Evostt. Aparece aos ~105s.",
+      "atual_ataques": ["Investida telegrafada", "Explosão em anel de projéteis"],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "visual": "",
+      "ataques": [
+        { "nome": "", "descricao": "" }
+      ],
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    },
+    {
+      "id": "lucas_podolski_camisa_10",
+      "mapa": "rio_de_janeiro",
+      "atual_nome": "Lucas Podolski Camisa 10",
+      "atual_titulo": "Chefe da Orla",
+      "atual_base": "Versão gigante do mob Lucas Podolski. Aparece aos ~115s.",
+      "atual_ataques": ["Investida telegrafada", "Explosão em anel de projéteis"],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "visual": "",
+      "ataques": [
+        { "nome": "", "descricao": "" }
+      ],
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    },
+    {
+      "id": "zkug_overclock",
+      "mapa": "curitiba",
+      "atual_nome": "Zkug Overclock",
+      "atual_titulo": "Chefe de Curitiba",
+      "atual_base": "Versão gigante do mob Zkug. Aparece aos ~120s.",
+      "atual_ataques": ["Investida telegrafada", "Explosão em anel de projéteis"],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "visual": "",
+      "ataques": [
+        { "nome": "", "descricao": "" }
+      ],
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    },
+    {
+      "id": "morango",
+      "mapa": "sao_luis",
+      "atual_nome": "Morango",
+      "atual_titulo": "Boss Final de São Luís",
+      "atual_base": "Chefe exclusivo (não é mob comum). Vermelho, verde e amarelo, bem maior que os outros.",
+      "atual_ataques": ["Investida telegrafada", "Chuva de sementes (anel de projéteis)"],
+      "nome": "",
+      "titulo": "",
+      "quem_e": "",
+      "historia_com_o_heroi": "",
+      "por_que_e_o_chefe_final": "",
+      "visual": "",
+      "ataques": [
+        { "nome": "", "descricao": "" }
+      ],
+      "fases_da_luta_opcional": "Ex: com metade da vida ela muda de forma, chama ajudantes, etc.",
+      "frase_ao_aparecer": "",
+      "frase_ao_ser_derrotado": ""
+    }
+  ],
+
+  "armas": [
+    {
+      "id": "pedra",
+      "atual_nome": "Pedra",
+      "atual_efeito": "Arremessa pedra no inimigo mais próximo. No nível 5 vira 4 pedregulhos que atravessam inimigos.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "surto",
+      "atual_nome": "Surto",
+      "atual_efeito": "Onda de dano em área ao redor do herói que empurra os inimigos.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "engrossar_voz",
+      "atual_nome": "Engrossar a Voz",
+      "atual_efeito": "Cone de onda sonora grave que varre e empurra hordas. No nível 4 solta eco para frente e para trás.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "professor_maconha",
+      "atual_nome": "Professor Maconha",
+      "atual_efeito": "Nuvem verde que dá dano contínuo e deixa inimigos lentos. Chega a 3 nuvens gigantes.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "chuva_tempero",
+      "atual_nome": "Chuva de Tempero",
+      "atual_efeito": "Meteoros de tempero mineiro caem em áreas aleatórias e explodem. Máximo: 'Tempestade de Sazon'.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    },
+    {
+      "id": "esculacho",
+      "atual_nome": "Esculacho",
+      "atual_efeito": "Orbes teleguiados que perseguem e ricocheteiam entre inimigos.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": "",
+      "nome_da_versao_maxima_opcional": ""
+    }
+  ],
+
+  "armas_novas_opcional": [
+    {
+      "id": "",
+      "nome": "",
+      "como_funciona": "Ex: gira em volta, atira para trás, deixa rastro no chão, invoca ajudante...",
+      "de_onde_vem_na_lore": "",
+      "visual_e_som": ""
+    }
+  ],
+
+  "habilidades_passivas": [
+    {
+      "id": "velocidade_rasta",
+      "atual_nome": "Passada do Rasta",
+      "atual_efeito": "+12% de velocidade de movimento por nível (até +60%).",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "estoque_redbull",
+      "atual_nome": "Estoque de Red Bull",
+      "atual_efeito": "+25 de vida máxima e regeneração por nível.",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "ima_xp",
+      "atual_nome": "Ímã da Live",
+      "atual_efeito": "Puxa XP e itens de mais longe (até +180% de alcance).",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "hype_live",
+      "atual_nome": "Hype do Chat",
+      "atual_efeito": "Todas as armas recarregam mais rápido (até -40%).",
+      "nome": "",
+      "frase_curta": "",
+      "de_onde_vem_na_lore": ""
+    }
+  ],
+
+  "habilidades_passivas_novas_opcional": [
+    { "id": "", "nome": "", "efeito": "", "de_onde_vem_na_lore": "" }
+  ],
+
+  "itens_coletaveis": [
+    {
+      "id": "xp",
+      "atual_nome": "Gemas de XP (pequena, média e grande)",
+      "atual_efeito": "Caem dos inimigos e enchem a barra de nível.",
+      "nome": "",
+      "visual": "",
+      "de_onde_vem_na_lore": ""
+    },
+    {
+      "id": "redbull",
+      "atual_nome": "Red Bull gelado",
+      "atual_efeito": "Cura e dá velocidade por alguns segundos. Cai de inimigos e também aparece espalhado pelo mapa.",
+      "nome": "",
+      "visual": "",
+      "frase_ao_pegar": ""
+    },
+    {
+      "id": "magnet",
+      "atual_nome": "Ímã da Live",
+      "atual_efeito": "Puxa todo o XP do mapa para o herói.",
+      "nome": "",
+      "visual": "",
+      "frase_ao_pegar": ""
+    },
+    {
+      "id": "fechar_live",
+      "atual_nome": "VOU FECHAR A LIVE!",
+      "atual_efeito": "Mata todos os inimigos comuns da tela e dá dano nos chefes.",
+      "nome": "",
+      "visual": "",
+      "frase_ao_pegar": ""
+    }
+  ],
+
+  "mensagens_do_jogo": {
+    "atual_inicio_de_fase": "Fase {numero}: {mapa}",
+    "atual_nova_onda": "Onda {numero}: a horda engrossou.",
+    "atual_portal_aberto": "Portal aberto para {proximo_mapa}! Entre ou aperte E.",
+    "atual_modo_infinito": "Modo Infinito liberado em São Luís!",
+    "atual_build_maxima": "Nível {n}: build máxima",
+    "inicio_de_fase": "",
+    "nova_onda": "",
+    "portal_aberto": "",
+    "o_que_e_o_portal_na_lore": "",
+    "modo_infinito": "",
+    "build_maxima": ""
+  },
+
+  "ideias_livres_opcional": ""
+}

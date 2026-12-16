@@ -1,29 +1,34 @@
 import { createSeededRandom } from "./rng";
 import { IslandScore } from "./score";
+import { WEAPON_LIST } from "./content";
 
-export type AudioChannel = "music" | "effects";
 const SOUND_KEY = "rastaflix_survivors_audio";
+const DEFAULT_VOLUME = { music: 0.54, effects: 0.76 };
 
-export type SoundCue =
-  | "pedra"
-  | "surto"
-  | "engrossar_voz"
-  | "professor_maconha"
-  | "chuva_tempero"
-  | "esculacho"
-  | "hit"
-  | "kill"
-  | "xp"
-  | "redbull"
-  | "powerup"
-  | "levelup"
-  | "player_hit"
-  | "boss_warn"
-  | "boss_dash"
-  | "boss_down"
-  | "boss_charge"
-  | "combo"
-  | "gameover";
+export const SOUND_GROUPS = [
+  { name: "Habilidades", sounds: WEAPON_LIST },
+  { name: "Partida", sounds: [
+    { id: "hit", name: "Impacto no inimigo" },
+    { id: "kill", name: "Inimigo derrotado" },
+    { id: "player_hit", name: "Dano recebido" },
+    { id: "combo", name: "Combo" },
+    { id: "xp", name: "Cristal de XP" },
+    { id: "redbull", name: "Red Bull" },
+    { id: "powerup", name: "Bônus e melhorias" },
+    { id: "levelup", name: "Subida de nível" },
+    { id: "gameover", name: "Fim de partida" },
+  ] },
+  { name: "Chefes", sounds: [
+    { id: "boss_warn", name: "Chegada do chefe" },
+    { id: "boss_charge", name: "Aviso de ataque" },
+    { id: "boss_dash", name: "Investida" },
+    { id: "boss_down", name: "Chefe ou horda derrotada" },
+  ] },
+] as const;
+
+export type SoundCue = (typeof SOUND_GROUPS)[number]["sounds"][number]["id"];
+export type AudioChannel = keyof typeof DEFAULT_VOLUME | SoundCue;
+export type CueLevels = Readonly<Partial<Record<SoundCue, number>>>;
 
 /**
  * Motor de SFX 100% procedural (Web Audio API) — zero DMCA, unlock no primeiro gesto,
@@ -38,7 +43,10 @@ export class ProceduralAudio {
   private score: IslandScore | null = null;
   private menuScore: IslandScore | null = null;
   private noise: AudioBuffer | null = null;
-  private levels = { music: 0.54, effects: 0.76 };
+  private levels = { ...DEFAULT_VOLUME };
+  private cues: CueLevels = {};
+  private readonly cueBuses = new Map<SoundCue, GainNode>();
+  private readonly previousVolume = new Map<AudioChannel, number>();
   private readonly variation = createSeededRandom(2708);
   private activeVoices = 0;
   private readonly maxVoices = 16;
@@ -53,23 +61,51 @@ export class ProceduralAudio {
       for (const key of ["music", "effects"] as const) {
         if (Number.isFinite(saved[key])) this.levels[key] = Math.max(0, Math.min(1, saved[key]));
       }
+      const cues: Partial<Record<SoundCue, number>> = {};
+      for (const group of SOUND_GROUPS) {
+        for (const { id } of group.sounds) {
+          const value = saved.cues?.[id];
+          if (Number.isFinite(value)) cues[id] = Math.max(0, Math.min(1, value));
+        }
+      }
+      this.cues = cues;
     } catch { /* O jogo também funciona sem armazenamento local. */ }
   }
 
   private save() {
     try {
-      localStorage.setItem(SOUND_KEY, JSON.stringify({ ...this.levels, muted: this.muted }));
+      localStorage.setItem(SOUND_KEY, JSON.stringify({ ...this.levels, muted: this.muted, cues: this.cues }));
     } catch { /* Preferências apenas nesta sessão. */ }
   }
 
-  getVolume(channel: AudioChannel) {
-    return this.levels[channel];
+  getCueLevels(): CueLevels {
+    return this.cues;
+  }
+
+  getVolume(channel: AudioChannel): number {
+    return channel === "music" || channel === "effects" ? this.levels[channel] : this.cues[channel] ?? 1;
+  }
+
+  toggleChannel(channel: AudioChannel) {
+    const fallback = channel === "music" || channel === "effects" ? DEFAULT_VOLUME[channel] : 1;
+    this.setVolume(channel, this.getVolume(channel) > 0 ? 0 : this.previousVolume.get(channel) ?? fallback);
   }
 
   setVolume(channel: AudioChannel, level: number) {
-    this.levels[channel] = Math.min(1, Math.max(0, level));
-    const bus = channel === "music" ? this.musicGain : this.effectsGain;
-    if (bus && this.ctx) bus.gain.setTargetAtTime(this.levels[channel], this.ctx.currentTime, 0.018);
+    if (!Number.isFinite(level)) return;
+    const value = Math.min(1, Math.max(0, level));
+    const previous = this.getVolume(channel);
+    if (previous === value) return;
+    if (value === 0) this.previousVolume.set(channel, previous);
+    let bus;
+    if (channel === "music" || channel === "effects") {
+      this.levels[channel] = value;
+      bus = channel === "music" ? this.musicGain : this.effectsGain;
+    } else {
+      this.cues = { ...this.cues, [channel]: value };
+      bus = this.cueBuses.get(channel);
+    }
+    if (bus && this.ctx) bus.gain.setTargetAtTime(value, this.ctx.currentTime, 0.012);
     this.save();
   }
 
@@ -148,6 +184,8 @@ export class ProceduralAudio {
 
   play(cue: SoundCue): void {
     if (this.muted || !this.levels.effects || !this.ctx || !this.effectsGain || this.ctx.state !== "running") return;
+    const volume = this.getVolume(cue);
+    if (volume === 0) return;
     const now = this.ctx.currentTime;
     const priority = cue.startsWith("boss") || ["levelup", "gameover", "player_hit"].includes(cue);
     const minInterval = cue === "hit" || cue === "kill" ? 0.103 : cue === "xp" ? 0.062 : 0.085;
@@ -156,97 +194,106 @@ export class ProceduralAudio {
     this.lastCueTime.set(cue, now);
     const jitter = this.variation.range(0.93, 1.07);
 
+    // Todas as camadas do mesmo efeito passam pelo seu próprio controle de volume.
+    let bus = this.cueBuses.get(cue);
+    if (!bus) {
+      bus = this.ctx.createGain();
+      bus.gain.value = volume;
+      bus.connect(this.effectsGain);
+      this.cueBuses.set(cue, bus);
+    }
     switch (cue) {
       case "pedra":
-        this.playNoise(0.13, 0.13, 1280 * jitter);
-        this.playTone(355 * jitter, 155, 0.11, "sine", 0.056);
+        this.playNoise(bus, 0.13, 0.13, 1280 * jitter);
+        this.playTone(bus, 355 * jitter, 155, 0.11, "sine", 0.056);
         break;
       case "surto":
-        this.playTone(180 * jitter, 42, 0.41, "sine", 0.37);
-        this.playNoise(0.31, 0.29, 660);
+        this.playTone(bus, 180 * jitter, 42, 0.41, "sine", 0.37);
+        this.playNoise(bus, 0.31, 0.29, 660);
         break;
       case "engrossar_voz":
-        this.playTone(136 * jitter, 53, 0.46, "triangle", 0.21);
-        this.playTone(70, 39, 0.52, "sine", 0.25);
-        this.playNoise(0.32, 0.14, 395);
+        this.playTone(bus, 136 * jitter, 53, 0.46, "triangle", 0.21);
+        this.playTone(bus, 70, 39, 0.52, "sine", 0.25);
+        this.playNoise(bus, 0.32, 0.14, 395);
         break;
       case "professor_maconha":
-        this.playNoise(0.43, 0.17, 3700);
-        this.playTone(245 * jitter, 420, 0.29, "sine", 0.064);
+        this.playNoise(bus, 0.43, 0.17, 3700);
+        this.playTone(bus, 245 * jitter, 420, 0.29, "sine", 0.064);
         break;
       case "chuva_tempero":
-        this.playTone(680 * jitter, 180, 0.25, "sine", 0.084);
-        this.playNoise(0.3, 0.17, 2100);
+        this.playTone(bus, 680 * jitter, 180, 0.25, "sine", 0.084);
+        this.playNoise(bus, 0.3, 0.17, 2100);
         break;
       case "esculacho":
-        this.playTone(410 * jitter, 860, 0.16, "triangle", 0.084);
+        this.playTone(bus, 410 * jitter, 860, 0.16, "triangle", 0.084);
         break;
       case "hit":
-        this.playTone(175 * jitter, 66, 0.11, "sine", 0.23);
-        this.playNoise(0.062, 0.18, 2200 * jitter);
+        this.playTone(bus, 175 * jitter, 66, 0.11, "sine", 0.23);
+        this.playNoise(bus, 0.062, 0.18, 2200 * jitter);
         break;
       case "kill":
-        this.playTone(273 * jitter, 72, 0.162, "triangle", 0.19);
-        this.playNoise(0.104, 0.21, 990 * jitter);
+        this.playTone(bus, 273 * jitter, 72, 0.162, "triangle", 0.19);
+        this.playNoise(bus, 0.104, 0.21, 990 * jitter);
         break;
       case "xp": {
         this.xpComboStep = now - this.lastXpTime > 0.72 ? 0 : (this.xpComboStep + 1) % 8;
         this.lastXpTime = now;
         const f = [440, 523.25, 587.33, 659.25, 784, 880, 1046.5, 1174.66][this.xpComboStep]!;
-        this.playTone(f, f, 0.21, "sine", 0.117);
-        this.playTone(f * 2, f * 2, 0.08, "sine", 0.034);
+        this.playTone(bus, f, f, 0.21, "sine", 0.117);
+        this.playTone(bus, f * 2, f * 2, 0.08, "sine", 0.034);
         break;
       }
       case "combo":
-        this.playTone(659, 659, 0.25, "sine", 0.16);
-        this.playTone(988, 988, 0.35, "sine", 0.14, 0.08);
+        this.playTone(bus, 659, 659, 0.25, "sine", 0.16);
+        this.playTone(bus, 988, 988, 0.35, "sine", 0.14, 0.08);
         break;
       case "boss_charge":
-        this.playTone(145, 422, 0.76, "triangle", 0.24);
-        this.playTone(187, 524, 0.62, "sine", 0.19, 0.17);
+        this.playTone(bus, 145, 422, 0.76, "triangle", 0.24);
+        this.playTone(bus, 187, 524, 0.62, "sine", 0.19, 0.17);
         break;
       case "redbull":
         // Lata abrindo + chime energético
-        this.playNoise(0.09, 0.2, 4200);
-        this.playTone(523.25, 659.25, 0.11, "triangle", 0.24, 0.05);
-        this.playTone(783.99, 1046.5, 0.16, "sine", 0.24, 0.13);
+        this.playNoise(bus, 0.09, 0.2, 4200);
+        this.playTone(bus, 523.25, 659.25, 0.11, "triangle", 0.24, 0.05);
+        this.playTone(bus, 783.99, 1046.5, 0.16, "sine", 0.24, 0.13);
         break;
       case "powerup":
-        this.playTone(440, 880, 0.14, "triangle", 0.24);
-        this.playTone(660, 1320, 0.2, "sine", 0.22, 0.08);
+        this.playTone(bus, 440, 880, 0.14, "triangle", 0.24);
+        this.playTone(bus, 660, 1320, 0.2, "sine", 0.22, 0.08);
         break;
       case "levelup":
-        this.playTone(523.25, 523.25, 0.12, "triangle", 0.26, 0);
-        this.playTone(659.25, 659.25, 0.12, "triangle", 0.26, 0.09);
-        this.playTone(783.99, 783.99, 0.14, "triangle", 0.26, 0.18);
-        this.playTone(1046.5, 1046.5, 0.28, "sine", 0.3, 0.27);
+        this.playTone(bus, 523.25, 523.25, 0.12, "triangle", 0.26, 0);
+        this.playTone(bus, 659.25, 659.25, 0.12, "triangle", 0.26, 0.09);
+        this.playTone(bus, 783.99, 783.99, 0.14, "triangle", 0.26, 0.18);
+        this.playTone(bus, 1046.5, 1046.5, 0.28, "sine", 0.3, 0.27);
         break;
       case "player_hit":
-        this.playTone(150, 55, 0.18, "triangle", 0.32);
-        this.playNoise(0.12, 0.18, 700);
+        this.playTone(bus, 150, 55, 0.18, "triangle", 0.32);
+        this.playNoise(bus, 0.12, 0.18, 700);
         break;
       case "boss_warn":
-        this.playTone(220, 180, 0.25, "triangle", 0.28, 0);
-        this.playTone(220, 165, 0.32, "triangle", 0.3, 0.28);
+        this.playTone(bus, 220, 180, 0.25, "triangle", 0.28, 0);
+        this.playTone(bus, 220, 165, 0.32, "triangle", 0.3, 0.28);
         break;
       case "boss_dash":
-        this.playTone(340, 110, 0.22, "triangle", 0.22);
+        this.playTone(bus, 340, 110, 0.22, "triangle", 0.22);
         break;
       case "boss_down":
-        this.playTone(392, 392, 0.13, "triangle", 0.28, 0);
-        this.playTone(523.25, 523.25, 0.13, "triangle", 0.28, 0.1);
-        this.playTone(659.25, 659.25, 0.15, "triangle", 0.28, 0.2);
-        this.playTone(783.99, 1046.5, 0.36, "sine", 0.32, 0.32);
+        this.playTone(bus, 392, 392, 0.13, "triangle", 0.28, 0);
+        this.playTone(bus, 523.25, 523.25, 0.13, "triangle", 0.28, 0.1);
+        this.playTone(bus, 659.25, 659.25, 0.15, "triangle", 0.28, 0.2);
+        this.playTone(bus, 783.99, 1046.5, 0.36, "sine", 0.32, 0.32);
         break;
       case "gameover":
-        this.playTone(330, 260, 0.2, "triangle", 0.26, 0);
-        this.playTone(247, 196, 0.24, "triangle", 0.26, 0.18);
-        this.playTone(174, 110, 0.42, "triangle", 0.24, 0.38);
+        this.playTone(bus, 330, 260, 0.2, "triangle", 0.26, 0);
+        this.playTone(bus, 247, 196, 0.24, "triangle", 0.26, 0.18);
+        this.playTone(bus, 174, 110, 0.42, "triangle", 0.24, 0.38);
         break;
     }
   }
 
   private playTone(
+    bus: GainNode,
     startFreq: number,
     endFreq: number,
     duration: number,
@@ -267,7 +314,7 @@ export class ProceduralAudio {
     gain.gain.exponentialRampToValueAtTime(0.0001, now + duration);
 
     osc.connect(gain);
-    gain.connect(this.effectsGain);
+    gain.connect(bus);
 
     this.activeVoices += 1;
     osc.onended = () => {
@@ -279,7 +326,7 @@ export class ProceduralAudio {
     osc.stop(now + duration + 0.02);
   }
 
-  private playNoise(duration: number, peakGain: number, filterFreq: number): void {
+  private playNoise(bus: GainNode, duration: number, peakGain: number, filterFreq: number): void {
     if (!this.ctx || !this.effectsGain || !this.noise) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noise;
@@ -296,7 +343,7 @@ export class ProceduralAudio {
 
     src.connect(filter);
     filter.connect(gain);
-    gain.connect(this.effectsGain);
+    gain.connect(bus);
 
     this.activeVoices += 1;
     src.onended = () => {
@@ -309,6 +356,8 @@ export class ProceduralAudio {
   }
 
   dispose(): void {
+    for (const bus of this.cueBuses.values()) bus.disconnect();
+    this.cueBuses.clear();
     this.menuScore?.dispose();
     this.menuScore = null;
     this.score?.dispose();

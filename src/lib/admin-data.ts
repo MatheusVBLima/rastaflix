@@ -1,3 +1,5 @@
+import { computeGameBalance, type BalanceRun } from "@/lib/games/ilha-do-avo/balance";
+import { GAME_SLUG } from "@/lib/games/ilha-do-avo/types";
 import "server-only";
 import { cache } from "react";
 import { clerkClient } from "@clerk/nextjs/server";
@@ -113,11 +115,14 @@ const getAllClerkUsers = cache(async (): Promise<User[]> => {
   }
 });
 
-type ScoreRow = { user_id: string; score: number; player_name: string; player_avatar: string | null; created_at: string; game_slug: string };
+type ScoreRow = BalanceRun & { user_id: string; score: number; player_name: string; player_avatar: string | null; created_at: string; game_slug: string };
 type VoteRow = { user_id: string; season_id: string; category_id: string };
 
 const getAllScores = cache(() =>
-  selectAll<ScoreRow>("game_scores", "user_id, score, player_name, player_avatar, created_at, game_slug")
+  selectAll<ScoreRow>(
+    "game_scores",
+    "user_id, score, player_name, player_avatar, created_at, game_slug, mode, outcome, start_map, reached_map, survival_seconds, difficulty, verified, flags, loadout"
+  )
 );
 const getAllVotes = cache(() =>
   selectAll<VoteRow>("award_votes", "user_id, season_id, category_id")
@@ -278,6 +283,7 @@ export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
       playsLast30d: playsByDay.reduce((acc, d) => acc + d.value, 0),
       playsByDay,
       topPlayers,
+      balance: computeGameBalance(scores.filter((s) => s.game_slug === GAME_SLUG)),
     },
     awards: {
       activeSeason: activeSeason.data
