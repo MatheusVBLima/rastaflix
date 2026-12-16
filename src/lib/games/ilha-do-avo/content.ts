@@ -31,7 +31,7 @@ export const MAP_DEFINITIONS: Record<MapId, MapDefinition> = {
     order: 1,
     name: "Ilha do Avô Romeno",
     subtitle: "Fase 1 • O Começo",
-    stateLabel: "Romênia / Caribe",
+    stateLabel: "Ilha do Naque",
     description:
       "Ilha gigante cercada pelo mar com a pista de pouso, bandeiras da Romênia, farol e o píer do tesouro.",
     landmarks: ["Praça da Romênia", "Pista do Avião", "Píer do Tesouro", "Farol do Avô"],

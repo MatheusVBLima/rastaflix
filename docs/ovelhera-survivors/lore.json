@@ -90,7 +90,7 @@
       "atual_chefe": "evangelion_guardiao",
       "nome": "",
       "subtitulo": "",
-      "regiao": "",
+      "regiao": "Ilha do Naque",
       "por_que_o_heroi_esta_aqui": "É a infância dele: o avô é romeno e ele passava o tempo na ilha.",
       "descricao": "",
       "pontos_marcantes": [],
@@ -689,7 +689,6 @@
     "Visual de todos os personagens e mobs (vem das fotos).",
     "Títulos de Evostt, Lucas e Surskity, e nomes finais dos chefes Evostt e Lucas (os antigos não batem mais com o mapa).",
     "Comportamento dos mobs Fubass e Paraíba, e a descrição curta para a página do jogo.",
-    "Confirmar 'Naque': é o nome da ilha ou da cidade?",
     "Herança do Vovô (Shady): estrela de Davi + avô que fundou Israel pode ser lida como estereótipo antissemita."
   ]
 }
