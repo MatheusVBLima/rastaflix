@@ -17,7 +17,7 @@ import {
   sushiForScore,
   unlockedStartWeapons,
 } from "@/lib/games/ilha-do-avo/collection";
-import { careerProgress, distinctAdventures, HEROES } from "@/lib/games/ilha-do-avo/progression";
+import { careerProgress, distinctAdventures, HEROES, restoreHero } from "@/lib/games/ilha-do-avo/progression";
 import { missionCoins, missionStatus, weeklyMissions, weeklyRewards } from "@/lib/games/ilha-do-avo/missions";
 import {
   SubmitGameScoreSchema,
@@ -116,7 +116,7 @@ export async function submitGameScore(
       if (!campaign?.verified) flags.push("endless_without_victory");
       else if (campaign.start_map !== data.startMap || campaign.difficulty !== data.difficulty ||
         campaign.challenge_week !== data.challengeWeek || Number(campaign.seed) !== data.seed ||
-        (campaign.stats?.hero ?? "ovelhera") !== (data.stats.hero ?? "ovelhera") ||
+        restoreHero(campaign.stats?.hero) !== (data.stats.hero ?? "ovelhera") ||
         (campaign.stats?.talent ?? "neutro") !== (data.stats.talent ?? "neutro") ||
         (campaign.start_weapon ?? "pedra") !== data.startWeapon || data.levelReached < campaign.level_reached ||
         data.kills < campaign.kills || data.score < campaign.score || data.survivalSeconds < campaign.survival_seconds) {

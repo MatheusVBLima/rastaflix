@@ -2,6 +2,7 @@ import * as THREE from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { boltTexture } from "./boltArt";
 import { buildEnemyBody } from "./enemyArt";
+import type { Hero } from "./progression";
 import type { EnemyArchetypeDefinition, EnemyArchetypeId, PickupKind } from "./types";
 
 export interface ObstacleCollider {
@@ -9,6 +10,9 @@ export interface ObstacleCollider {
   readonly z: number;
   readonly radius: number;
 }
+
+type Tintable = { mat: THREE.MeshStandardMaterial; base: THREE.Color };
+const tintable = (mat: THREE.MeshStandardMaterial): Tintable => ({ mat, base: mat.color.clone() });
 
 export interface PlayerRig {
   readonly root: THREE.Group;
@@ -21,8 +25,8 @@ export interface PlayerRig {
   readonly hitMaterials: THREE.MeshStandardMaterial[];
   /** Materiais que os visuais desbloqueáveis recolorem */
   readonly tintable: {
-    readonly shirt: THREE.MeshStandardMaterial[];
-    readonly shorts: THREE.MeshStandardMaterial[];
+    readonly shirt: Tintable[];
+    readonly shorts: Tintable[];
     readonly hair: THREE.MeshStandardMaterial;
     readonly hairBaseColor: number;
   };
@@ -93,10 +97,10 @@ export class SharedAssetLibrary {
   readonly shirtFrontTexture: THREE.Texture;
   readonly shirtFrontBumpTexture: THREE.Texture;
   readonly shirtFabricTexture: THREE.Texture;
+  private soberbaPrint?: THREE.Texture;
   readonly shortsFrontTexture: THREE.Texture;
   readonly shortsSideTexture: THREE.Texture;
   readonly shortsBumpTexture: THREE.Texture;
-  readonly sneakerTexture: THREE.Texture;
 
   // Materiais compartilhados (nunca descartados por entidade individual!)
   readonly sharedMaterials = new Set<THREE.Material>();
@@ -151,7 +155,6 @@ export class SharedAssetLibrary {
     this.shortsFrontTexture = loadColorTex("/textures/ovelhera/shorts-front.webp");
     this.shortsSideTexture = loadColorTex("/textures/ovelhera/shorts-side.webp");
     this.shortsBumpTexture = loadDataTex("/textures/ovelhera/shorts-bump.webp");
-    this.sneakerTexture = loadColorTex("/textures/ovelhera/sneaker.webp");
 
     this.shadowMat = this.trackMat(
       new THREE.MeshBasicMaterial({
@@ -238,6 +241,16 @@ export class SharedAssetLibrary {
     return mat;
   }
 
+  // Só carrega a estampa quando o jogador escolhe ou retoma esta versão.
+  soberbaTexture() {
+    if (!this.soberbaPrint) {
+      this.soberbaPrint = new THREE.TextureLoader().load("/textures/ovelhera/camisa-soberba.webp");
+      this.soberbaPrint.colorSpace = THREE.SRGBColorSpace;
+      this.soberbaPrint.anisotropy = 8;
+    }
+    return this.soberbaPrint;
+  }
+
   private readonly boltPlane = new THREE.PlaneGeometry(1.22, 1.22);
   private readonly boltMaterials = new Map<EnemyArchetypeId, THREE.MeshBasicMaterial>();
 
@@ -311,10 +324,10 @@ export class SharedAssetLibrary {
     this.shirtFrontTexture.dispose();
     this.shirtFrontBumpTexture.dispose();
     this.shirtFabricTexture.dispose();
+    this.soberbaPrint?.dispose();
     this.shortsFrontTexture.dispose();
     this.shortsSideTexture.dispose();
     this.shortsBumpTexture.dispose();
-    this.sneakerTexture.dispose();
 
     for (const mat of this.sharedMaterials) {
       mat.dispose();
@@ -358,9 +371,11 @@ function createRedBullCanTexture(): THREE.CanvasTexture {
  * Cria o boneco 3D do Ovelhera:
  * - Rosto/cabelo afro volumoso + cavanhaque + argolinhas (baseado no hero.png)
  * - Roupa fotorrealista extraída da foto oficial: camiseta amarela do Bob Marley,
- *   shorts vermelho Jordan com losango lateral e tênis chunky preto.
+ *   short vermelho com losango lateral e sandálias de dedo.
  */
-export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
+export function createOvelheraRig(lib: SharedAssetLibrary, hero: Hero = "ovelhera"): PlayerRig {
+  const rasta = hero === "ovelhera_rasta";
+  const soberbo = hero === "ovelhera_raid";
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -416,13 +431,7 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
     emissive: 0x000000,
     emissiveIntensity: 0,
   });
-  const shoeUpperMat = new THREE.MeshStandardMaterial({
-    map: lib.sneakerTexture,
-    bumpMap: lib.sneakerTexture,
-    bumpScale: 0.025,
-    roughness: 0.72,
-    metalness: 0.08,
-  });
+  const strapMat = new THREE.MeshStandardMaterial({ color: rasta ? 0x249780 : 0x262934, roughness: 0.55 });
   const shoeSoleMat = new THREE.MeshStandardMaterial({
     color: 0x101013,
     roughness: 0.88,
@@ -433,6 +442,29 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
     metalness: 0.42,
     roughness: 0.2,
   });
+
+  if (soberbo) {
+    shirtFrontMat.map = lib.soberbaTexture();
+    shirtFrontMat.bumpMap = null;
+    shirtFabricMat.map = null;
+    shirtFabricMat.bumpMap = null;
+    shirtFabricMat.color.setHex(0x101016);
+  }
+  if (rasta) {
+    hairMat.color.setHex(0x211915);
+    for (const mat of [shirtFrontMat, shirtFabricMat]) {
+      mat.map = null;
+      mat.bumpMap = null;
+      mat.color.setHex(0x323b42);
+    }
+  }
+  if (rasta || soberbo) {
+    for (const mat of [shortsFrontMat, shortsSideMat]) {
+      mat.map = null;
+      mat.bumpMap = null;
+      mat.color.setHex(rasta ? 0x314454 : 0x353941);
+    }
+  }
 
   hitMaterials.push(skinMat, shirtFrontMat, shirtFabricMat, shortsFrontMat, shortsSideMat);
 
@@ -478,43 +510,50 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
     calf.castShadow = true;
     legGroup.add(calf);
 
-    const shoeGroup = new THREE.Group();
-    shoeGroup.position.set(0, -0.66, 0.05);
-    legGroup.add(shoeGroup);
+    const sandal = new THREE.Group();
+    sandal.position.set(0, -0.74, 0.065);
+    sandal.rotation.y = isRight ? 0.08 : -0.08;
+    legGroup.add(sandal);
 
-    const sole = new THREE.Mesh(lib.softBox, shoeSoleMat);
-    sole.scale.set(0.31, 0.09, 0.47);
-    sole.position.set(0, -0.04, 0.02);
+    const sole = new THREE.Mesh(new RoundedBoxGeometry(0.345, 0.06, 0.51, 3, 0.029), shoeSoleMat);
+    sole.position.y = 0.03;
     sole.castShadow = true;
-    shoeGroup.add(sole);
-
-    const upper = new THREE.Mesh(lib.softBox, shoeUpperMat);
-    upper.scale.set(0.27, 0.14, 0.36);
-    upper.position.set(0, 0.05, -0.02);
-    upper.castShadow = true;
-    shoeGroup.add(upper);
-
-    const toeBox = new THREE.Mesh(lib.sphereLow, shoeUpperMat);
-    toeBox.scale.set(0.27, 0.13, 0.22);
-    toeBox.position.set(0, 0.03, 0.16);
-    toeBox.castShadow = true;
-    shoeGroup.add(toeBox);
-
-    const tongue = new THREE.Mesh(lib.softBox, shoeUpperMat);
-    tongue.scale.set(0.18, 0.12, 0.08);
-    tongue.position.set(0, 0.12, 0.07);
-    tongue.rotation.x = -0.35;
-    shoeGroup.add(tongue);
+    sandal.add(sole);
+    const foot = new THREE.Mesh(new RoundedBoxGeometry(0.288, 0.128, 0.405, 4, 0.062), skinMat);
+    foot.position.set(0, 0.12, -0.02);
+    sandal.add(foot);
+    const inside = isRight ? -1 : 1;
+    for (let i = 0; i < 4; i++) {
+      const toe = new THREE.Mesh(lib.curl, skinMat);
+      toe.scale.set(0.092 - i * 0.008, 0.098 - i * 0.009, 0.115);
+      toe.position.set(inside * (0.093 - i * 0.065), 0.111, 0.162 - i * 0.006);
+      sandal.add(toe);
+    }
+    for (const side of [-1, 1]) {
+      const path = new THREE.CatmullRomCurve3([
+        new THREE.Vector3(0.146 * side, 0.055, -0.033),
+        new THREE.Vector3(0.132 * side, 0.16, 0.012),
+        new THREE.Vector3(0.082 * side, 0.19, 0.065),
+        new THREE.Vector3(0.044 * inside, 0.174, 0.145),
+        new THREE.Vector3(0.044 * inside, 0.113, 0.18),
+      ]);
+      sandal.add(new THREE.Mesh(new THREE.TubeGeometry(path, 9, 0.024, 7), strapMat));
+    }
 
     return legGroup;
   };
 
   const leftLeg = makeLeg(-0.25, false);
   const rightLeg = makeLeg(0.25, true);
+  if (rasta) for (const leg of [leftLeg, rightLeg]) {
+    leg.position.x *= 0.72;
+    leg.scale.set(0.73, 1, 0.87);
+  }
   body.add(leftLeg, rightLeg);
 
   const pelvis = new THREE.Mesh(lib.softBox, shortsFrontMat);
   pelvis.scale.set(1.01, 0.27, 0.58);
+  if (rasta) pelvis.scale.set(0.72, 0.27, 0.49);
   pelvis.position.y = 0.82;
   pelvis.castShadow = true;
   body.add(pelvis);
@@ -528,13 +567,24 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
     shirtFabricMat,
   ];
   // Mantém o UV da estampa e dá volume à barriga, abaixo da linha do peito.
-  const shirt = new RoundedBoxGeometry(1.08, 0.96, 0.72, 6, 0.23);
+  const shirt = rasta ? new RoundedBoxGeometry(0.77, 0.96, 0.52, 6, 0.15)
+    : new RoundedBoxGeometry(1.08, 0.96, 0.72, 6, 0.23);
   const vertices = shirt.getAttribute("position");
+  const shirtUV = shirt.getAttribute("uv");
   for (let i = 0; i < vertices.count; i++) {
     const x = vertices.getX(i);
     const y = vertices.getY(i);
     const z = vertices.getZ(i);
+    if (rasta) {
+      vertices.setX(i, x * (0.96 + 0.12 * y));
+      continue;
+    }
     const belly = Math.max(0, 1 - ((y + 0.13) / 0.54) ** 2);
+    if (soberbo && z > 0) {
+      // Compensa a compressão vertical do retrato no volume da barriga.
+      const v = shirtUV.getY(i);
+      shirtUV.setY(i, v + 0.027 * Math.sin(2 * Math.PI * v));
+    }
     vertices.setX(i, x * (1 + 0.105 * belly));
     vertices.setZ(i, z + (z > 0 ? 0.205 : -0.038) * belly * (1 - x * x * 2.5));
   }
@@ -554,7 +604,9 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
     const armGroup = new THREE.Group();
     armGroup.position.set(xOffset, 1.62, 0);
 
-    const sleeve = new THREE.Mesh(lib.softBox, shirtFabricMat);
+    const sleeve = soberbo
+      ? new THREE.Mesh(soberbaSleeve(lib.softBox, xOffset < 0), shirtFrontMat)
+      : new THREE.Mesh(lib.softBox, shirtFabricMat);
     sleeve.scale.set(0.361, 0.398, 0.44);
     sleeve.position.y = -0.16;
     sleeve.castShadow = true;
@@ -576,6 +628,10 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
 
   const leftArm = makeArm(-0.652);
   const rightArm = makeArm(0.652);
+  if (rasta) for (const arm of [leftArm, rightArm]) {
+    arm.position.x *= 0.735;
+    arm.scale.set(0.74, 1.07, 0.8);
+  }
   leftArm.rotation.z = -0.13;
   rightArm.rotation.z = 0.13;
   body.add(leftArm, rightArm);
@@ -588,6 +644,7 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
   const headGroup = new THREE.Group();
   headGroup.position.set(0, 2.095, 0);
   headGroup.scale.set(1.34, 1.2, 1.27);
+  if (rasta) headGroup.scale.set(1.14, 1.18, 1.13);
   body.add(headGroup);
 
   const head = new THREE.Mesh(new RoundedBoxGeometry(0.66, 0.607, 0.58, 6, 0.235), skinMat);
@@ -620,6 +677,108 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
   part(dark, 0, -0.163, 0.273, 0.095, 0.019, 0.021);
   part(dark, 0, -0.23, 0.235, 0.17, 0.134, 0.1);
 
+  if (rasta) addRastaHair(headGroup, hairMat, lib);
+  else addClassicHair(headGroup, hairMat);
+
+  return {
+    root, body, leftLeg, rightLeg, leftArm, rightArm, redBullAura, hitMaterials,
+    tintable: {
+      shirt: [shirtFrontMat, shirtFabricMat].map(tintable),
+      shorts: [shortsFrontMat, shortsSideMat].map(tintable),
+      hair: hairMat,
+      hairBaseColor: hairMat.color.getHex(),
+    },
+  };
+}
+
+/** Os recortes da própria estampa formam a colagem de cada manga. */
+function soberbaSleeve(base: THREE.BufferGeometry, left: boolean) {
+  const sleeve = base.clone();
+  const uv = sleeve.getAttribute("uv");
+  // Regiões em coordenadas normalizadas a partir do canto superior esquerdo.
+  const seal = [0.738, 0, 0.22, 0.19] as const;
+  const keys = [0.01, 0, 0.23, 0.18] as const;
+  const stamp = [0.415, 0.842, 0.17, 0.158] as const;
+  const script = [0.095, 0.5, 0.23, 0.18] as const;
+  const patches = left
+    ? [keys, stamp, script, keys, seal, script]
+    : [seal, keys, stamp, script, stamp, keys];
+  for (const group of sleeve.groups) {
+    const [x, y, w, h] = patches[group.materialIndex!]!;
+    for (let i = group.start; i < group.start + group.count; i++) {
+      uv.setXY(i, x + uv.getX(i) * w, 1 - y - (1 - uv.getY(i)) * h);
+    }
+  }
+  return sleeve;
+}
+
+function addRastaHair(head: THREE.Group, hair: THREE.Material, lib: SharedAssetLibrary) {
+  const wool = new THREE.MeshStandardMaterial({ color: 0x202327, roughness: 0.95 });
+  const hem = new THREE.MeshStandardMaterial({ color: 0x15181e });
+  const colors = [0x29794a, 0xe6ad3c, 0xb43937].map(color => new THREE.MeshStandardMaterial({ color }));
+  const cap = new THREE.Group();
+  head.add(cap);
+  cap.rotation.z = -0.06;
+  cap.rotation.x = 0.045;
+  cap.position.y = 0.046;
+  const knit = (profile: number[][], material: THREE.Material) => {
+    const geometry = new THREE.LatheGeometry(profile.map(([r, y]) => new THREE.Vector2(r, y)), 36);
+    const item = new THREE.Mesh(geometry, material);
+    item.scale.z = 0.92;
+    item.castShadow = true;
+    cap.add(item);
+  };
+  knit([[0.31, 0.17], [0.407, 0.2], [0.41, 0.29], [0.38, 0.39], [0.32, 0.49],
+    [0.22, 0.545], [0.105, 0.565], [0, 0.564]], wool);
+  knit([[0.3, 0.135], [0.412, 0.135], [0.428, 0.155], [0.428, 0.248], [0.413, 0.26], [0.38, 0.26]], hem);
+  colors.forEach((color, i) => {
+    const y = 0.417 + i * 0.023, r = 0.369 - i * 0.014;
+    knit([[r, y], [r - 0.013, y + 0.022]], color);
+  });
+  const knot = new THREE.Mesh(lib.curl, hem);
+  knot.position.set(-0.065, 0.55, -0.04);
+  knot.scale.set(0.29, 0.15, 0.24);
+  cap.add(knot);
+
+  const roots = new THREE.Mesh(lib.curl, hair);
+  roots.position.set(0, 0.023, -0.135);
+  roots.scale.set(0.761, 0.64, 0.49);
+  head.add(roots);
+
+  // As mechas dianteiras contornam o rosto e caem por cima da camiseta.
+  for (let i = 0; i < 18; i++) {
+    const a = 1.02 + i * (Math.PI * 2 - 2.04) / 17;
+    const x = Math.sin(a), z = Math.cos(a);
+    const front = z > -0.05;
+    const tipX = front ? Math.sign(x) * (0.175 + 0.065 * Math.min(i, 17 - i)) : x * 0.44;
+    const tipZ = front ? 0.335 : Math.min(-0.31, z * 0.43);
+    const end = -0.88 + 0.125 * Math.cos(i * 4.35);
+    const path = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(x * 0.345, 0.26, z * 0.308),
+      new THREE.Vector3(x * 0.398, 0.035, z * 0.373),
+      new THREE.Vector3(x * 0.418, -0.23, front ? 0.28 + z * 0.135 : tipZ),
+      new THREE.Vector3((tipX + x * 0.355) / 2, -0.51, tipZ + Math.sin(i * 2) * 0.04),
+      new THREE.Vector3(tipX + 0.037 * Math.sin(i * 5.35), end, tipZ + 0.034 * Math.cos(i * 2.7)),
+    ]);
+    const radius = 0.037 + (i % 3) * 0.004;
+    const lock = new THREE.Mesh(new THREE.TubeGeometry(path, 13, radius, 7), hair);
+    lock.castShadow = true;
+    head.add(lock);
+    const tip = new THREE.Mesh(lib.sphereLow, hair);
+    tip.position.copy(path.getPoint(1));
+    tip.scale.setScalar(radius * 2);
+    head.add(tip);
+    if (i === 0 || i === 16 || i === 8) {
+      const cuff = new THREE.Mesh(lib.cylinderUnit, colors[i % 3]);
+      cuff.position.copy(path.getPoint(0.82));
+      cuff.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), path.getTangent(0.82));
+      cuff.scale.set(radius * 2.2, 0.075, radius * 2.2);
+      head.add(cuff);
+    }
+  }
+}
+
+function addClassicHair(headGroup: THREE.Group, hairMat: THREE.Material) {
   // Silhueta única do afro. Ondulação suave nas bordas e testa livre.
   const afro = new THREE.SphereGeometry(1, 48, 32);
   const locks = afro.getAttribute("position");
@@ -636,23 +795,6 @@ export function createOvelheraRig(lib: SharedAssetLibrary): PlayerRig {
   const hair = new THREE.Mesh(afro, hairMat);
   hair.castShadow = true;
   headGroup.add(hair);
-
-  return {
-    root,
-    body,
-    leftLeg,
-    rightLeg,
-    leftArm,
-    rightArm,
-    redBullAura,
-    hitMaterials,
-    tintable: {
-      shirt: [shirtFrontMat, shirtFabricMat],
-      shorts: [shortsFrontMat, shortsSideMat],
-      hair: hairMat,
-      hairBaseColor: hairMat.color.getHex(),
-    },
-  };
 }
 
 /**

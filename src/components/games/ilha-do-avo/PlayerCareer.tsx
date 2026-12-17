@@ -7,7 +7,7 @@ import { Award, Check, ChevronDown, Circle, Crown, Lock, Skull, Timer, TriangleA
 import { toast } from "sonner";
 import { buyGameSkin } from "@/actions/gameScoreActions";
 import { formatSnacks, POINTS_PER_SUSHI, SKINS, startWeaponRequirement, SUSHI_PER_BRUTUS } from "@/lib/games/ilha-do-avo/collection";
-import { HEROES, TALENTS } from "@/lib/games/ilha-do-avo/progression";
+import { HEROES, restoreHero, TALENTS } from "@/lib/games/ilha-do-avo/progression";
 import { LiveSnacks, SnackIllustration } from "./LiveSnacks";
 import { useGameCareer } from "./useGameCareer";
 import {
@@ -134,7 +134,7 @@ function RunRow({ run }: { run: GameScoreEntry }) {
       </summary>
       <div className="space-y-3 bg-muted/20 px-4 py-3 pl-11 text-sm">
         <p className="font-medium">
-          {HEROES[run.stats?.hero ?? "ovelhera"]?.name} · {TALENTS[run.stats?.talent ?? "neutro"]?.name}
+          {HEROES[restoreHero(run.stats?.hero)].name} · {TALENTS[run.stats?.talent ?? "neutro"]?.name}
         </p>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           <div>
@@ -455,7 +455,7 @@ function Collection({
       <div>
         <p className="text-sm font-medium">Armas iniciais</p>
         <p className="text-xs text-muted-foreground">
-          Descobrir a evolução de uma arma libera começar a partida com ela. Escolha na tela inicial do jogo.
+          Descubra a evolução da arma para começar com ela. Em Preparar partida, escolha o Ovelhera clássico e a arma inicial.
         </p>
         <ul className="mt-2 flex flex-wrap gap-1.5">
           {(Object.keys(WEAPON_DEFINITIONS) as WeaponId[]).map((id) => {

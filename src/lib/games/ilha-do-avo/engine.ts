@@ -1,5 +1,7 @@
 import * as THREE from "three";
-import { HEROES, TALENTS, type Hero, type Talent } from "./progression";
+import { eliteHit, hordeHealth, spawnInterval, weaponCooldown, type Volley } from "./combatBalance";
+import { HERO_TRIAL, createTrialWaves, type TrialStats, type TrialOutcome } from "./heroTrial";
+import { HEROES, restoreHero, TALENTS, type Hero, type Talent } from "./progression";
 import { bossRushRules, ELITES, chestReward, stageEvent } from "./stageEvents";
 import { PATTERNS, volley } from "./bossPatterns";
 import { ProceduralAudio, type AudioChannel, type SoundCue } from "./audio";
@@ -228,7 +230,8 @@ export class IlhaDoAvoEngine {
   private readonly camera: THREE.PerspectiveCamera;
   private readonly lib: SharedAssetLibrary;
   private readonly audio: ProceduralAudio;
-  private readonly playerRig: PlayerRig;
+  private playerRig: PlayerRig;
+  private skin = { shirt: 0xffffff, shorts: 0xffffff, hair: null as number | null };
   private readonly sunLight: THREE.DirectionalLight;
   private readonly hemiLight: THREE.HemisphereLight;
   private readonly fillLight = new THREE.DirectionalLight(0xfff4de, 1);
@@ -302,9 +305,19 @@ export class IlhaDoAvoEngine {
   private endlessBossKills = 0;
   private difficulty: DifficultyId = "normal";
   private hero: Hero = "ovelhera";
+  private previewRotation = 0;
+  private preparing = false;
   private talent: Talent = "neutro";
-  private guestRig?: EnemyRig;
   private bossRush = false;
+  private trial: TrialStats | null = null;
+  private trialWaves = createTrialWaves();
+  private readonly spawnTrialEnemy = (id: EnemyArchetypeId, distance: number, angle: number) =>
+    this.spawnCommonEnemy(distance, angle, id);
+
+  private get temporaryRun() {
+    return this.bossRush || this.trial !== null;
+  }
+
   private challengeWeek: string | null = null;
   private stageMinibossSpawned = false;
   private stageObjectiveDone = false;
@@ -458,19 +471,26 @@ export class IlhaDoAvoEngine {
   }
 
   private equipHero(hero: Hero, talent: Talent) {
-    this.hero = Object.hasOwn(HEROES, hero) ? hero : "ovelhera";
+    const next = restoreHero(hero);
+    if (next !== this.hero) {
+      this.removeObject(this.playerRig.root);
+      this.playerRig = createOvelheraRig(this.lib, next);
+      this.scene.add(this.playerRig.root);
+      this.hero = next;
+      this.applySkin();
+    }
     this.talent = Object.hasOwn(TALENTS, talent) ? talent : "neutro";
-    if (this.guestRig) {
-      this.guestRig.root.removeFromParent();
-      this.guestRig = undefined;
-    }
-    this.playerRig.body.visible = this.hero === "ovelhera";
-    if (this.hero !== "ovelhera") {
-      const rig = createEnemyRig(ENEMY_ARCHETYPES[this.hero], this.lib, { scaleOverride: 1.25 });
-      if (rig.bossAura) rig.bossAura.visible = false;
-      this.playerRig.root.add(rig.root);
-      this.guestRig = rig;
-    }
+  }
+
+  previewHero(hero: Hero, preparing = false) {
+    if (this.phase !== "title") return;
+    this.preparing = preparing;
+    this.previewRotation = 0;
+    this.equipHero(hero, "neutro");
+  }
+
+  turnPreview(direction: -1 | 1) {
+    if (this.phase === "title" && this.preparing) this.previewRotation += direction * Math.PI / 4;
   }
 
   startNewRun(
@@ -481,10 +501,17 @@ export class IlhaDoAvoEngine {
       challengeWeek?: string | null;
       startWeapon?: WeaponId;
       bossRush?: boolean;
+      trial?: boolean;
       hero?: Hero;
       talent?: Talent;
     } = {}
   ): void {
+    if (options.trial) {
+      mapId = HERO_TRIAL.map;
+      options = { hero: options.hero, startWeapon: options.startWeapon, trial: true, seed: HERO_TRIAL.seed };
+    }
+    this.trial = options.trial ? { peakCombo: 0, damage: 0, outcome: null } : null;
+    this.trialWaves = createTrialWaves();
     this.bossRush = !!options.bossRush;
     const customSeed = this.bossRush ? bossRushRules().seed : options.seed;
     const fixed = this.bossRush || !!options.challengeWeek;
@@ -563,7 +590,13 @@ export class IlhaDoAvoEngine {
     this.showBanner(`Fase ${mapDef.order}: ${mapDef.name}. Hater à vista!`, "wave", 3.2);
     this.say("Ovelhera", OVELHERA.start);
 
-    if (this.bossRush) {
+    if (this.trial) {
+      this.weapons.set(this.startWeapon, HERO_TRIAL.level);
+      this.playerLevel = HERO_TRIAL.level;
+      this.playerXpToNext = xpRequiredForLevel(this.playerLevel);
+      this.showBanner(`Teste · Derrote ${mapDef.bossDisplayName} em ${HERO_TRIAL.duration}s`, "boss", 3);
+      this.updateTrialSpawning();
+    } else if (this.bossRush) {
       const rules = bossRushRules(this.rng.seed);
       this.weapons.set("pedra", 5);
       this.weapons.set(rules.weapon, 5);
@@ -578,8 +611,8 @@ export class IlhaDoAvoEngine {
       for (let i = 0; i < 7; i++) this.spawnCommonEnemy(10.5 + i * 1.35, i * 2.4 + 0.35);
     }
 
-    // Substitui de imediato qualquer save de uma partida anterior
-    this.persistNow();
+    // Modos temporários preservam a partida que já estava salva.
+    if (!this.temporaryRun) this.persistNow();
     this.emitSnapshot(true);
   }
 
@@ -601,10 +634,10 @@ export class IlhaDoAvoEngine {
     this.spawnTimer = 0.5;
     this.worldRedBullTimer = 16;
 
-    // Mantém nível, armas, passivas e pontuação! Recupera 40% da vida na chegada
+    // A travessia preserva a build e recupera um quarto da vida máxima.
     this.playerX = 0;
     this.playerZ = 0;
-    this.playerHp = Math.min(this.playerMaxHp, this.playerHp + Math.round(this.playerMaxHp * 0.4));
+    this.playerHp = Math.min(this.playerMaxHp, this.playerHp + Math.round(this.playerMaxHp * 0.25));
     this.playerInvulnTimer = 1.4;
     this.updateCameraPlaying();
     this.playerRig.root.position.set(0, 0, 0);
@@ -629,7 +662,7 @@ export class IlhaDoAvoEngine {
   }
 
   continueEndlessAfterVictory(): void {
-    if (this.bossRush) return;
+    if (this.temporaryRun) return;
     if (this.phase !== "victory") return;
     this.endlessMode = true;
     this.endlessBossTimer = 95;
@@ -646,7 +679,7 @@ export class IlhaDoAvoEngine {
   finishRunFromVictory(): void {
     if (this.phase !== "victory") return;
     this.phase = "gameover";
-    if (!this.bossRush) this.onPersist?.(null, "checkpoint");
+    if (!this.temporaryRun) this.onPersist?.(null, "checkpoint");
     this.emitSnapshot(true);
   }
 
@@ -796,7 +829,7 @@ export class IlhaDoAvoEngine {
    * Retorna null se não há run ativa ou se nada foi feito ainda.
    */
   getInProgressSummary(): RunSummary | null {
-    if (this.bossRush) return null;
+    if (this.temporaryRun) return null;
     if (this.phase !== "playing" && this.phase !== "paused" && this.phase !== "levelup") {
       return null;
     }
@@ -831,7 +864,9 @@ export class IlhaDoAvoEngine {
       objective: obj ? {
         x: obj.x, z: obj.z, radius: obj.radius, label: obj.label, held: obj.held, timeLeft: obj.timeLeft,
       } : undefined,
-      shots: this.playerProjectiles.map(({ mesh, hitIds, ...shot }) => ({ ...shot, hitIds: [...hitIds] })),
+      shots: this.playerProjectiles.map(({ mesh, hitIds, volley, ...shot }) => ({
+        ...shot, hitIds: [...hitIds], volley: volley && { id: volley.id, targets: [...volley.targets] },
+      })),
       bolts: this.enemyProjectiles.map(({ mesh, ...bolt }) => bolt),
       clouds: this.zones.map(({ mesh, ...cloud }) => cloud),
       meteors: this.meteors.map(({ ringMesh, meteorMesh, ...meteor }) => meteor),
@@ -854,12 +889,17 @@ export class IlhaDoAvoEngine {
       meshes.fill.scale.setScalar(Math.max(0.01, obj.held / OBJECTIVE_HOLD_SECONDS * obj.radius));
       this.objective = { ...obj, ...meshes };
     }
+    const volleys = new Map<number, Volley>();
     for (const shot of state.shots) {
+      const group = shot.volley;
+      if (group && !volleys.has(group.id)) {
+        volleys.set(group.id, { id: group.id, targets: [...group.targets] });
+      }
       const mesh = shot.kind === "pedra" ? this.stoneMesh(shot.radius / 0.54)
         : shot.kind === "engrossar_voz" ? this.voiceMesh(shot.radius, Math.atan2(shot.vx, shot.vz))
         : this.orbMesh();
       mesh.position.set(shot.x, shot.y, shot.z);
-      this.playerProjectiles.push({ ...shot, mesh, hitIds: new Set(shot.hitIds) });
+      this.playerProjectiles.push({ ...shot, mesh, hitIds: new Set(shot.hitIds), volley: group && volleys.get(group.id) });
     }
     for (const p of state.bolts) {
       this.fireEnemyBolt(p.x, p.z, p.vx, p.vz, 1, p.damage, p.color, p.sourceName, p.art);
@@ -880,7 +920,7 @@ export class IlhaDoAvoEngine {
   }
 
   serializeRun(): SavedRun | null {
-    if (this.bossRush) return null;
+    if (this.temporaryRun) return null;
     if (
       this.phase !== "playing" &&
       this.phase !== "paused" &&
@@ -1007,6 +1047,7 @@ export class IlhaDoAvoEngine {
     if (save.version !== SAVE_VERSION || save.rulesVersion !== RULES_VERSION) return false;
     if (!Object.hasOwn(MAP_DEFINITIONS, save.mapId)) return false;
     this.bossRush = false;
+    this.trial = null;
 
     this.clearDynamicEntities();
     this.keys.clear();
@@ -1179,13 +1220,13 @@ export class IlhaDoAvoEngine {
   }
 
   returnToTitle(): void {
-    if (!this.bossRush) this.onPersist?.(null, "checkpoint");
+    if (!this.temporaryRun) this.onPersist?.(null, "checkpoint");
     this.showTitle();
   }
 
   private showTitle(): void {
-    this.equipHero("ovelhera", "neutro");
     this.bossRush = false;
+    this.trial = null;
     this.clearDynamicEntities();
     this.phase = "title";
     this.summary = null;
@@ -1322,11 +1363,17 @@ export class IlhaDoAvoEngine {
 
   /** Visual cosmético do herói: recolore camiseta, short e cabelo. */
   setSkin(skin: { shirt: number; shorts: number; hair: number | null }): void {
-    const { tintable } = this.playerRig;
-    for (const mat of tintable.shirt) mat.color.setHex(skin.shirt);
-    for (const mat of tintable.shorts) mat.color.setHex(skin.shorts);
-    tintable.hair.color.setHex(skin.hair ?? tintable.hairBaseColor);
+    this.skin = skin;
+    this.applySkin();
     if (this.phase !== "playing") this.renderer.render(this.scene, this.camera);
+  }
+
+  private applySkin(): void {
+    const skin = this.skin;
+    const { tintable } = this.playerRig;
+    for (const { mat, base } of tintable.shirt) mat.color.setHex(skin.shirt).multiply(base);
+    for (const { mat, base } of tintable.shorts) mat.color.setHex(skin.shorts).multiply(base);
+    tintable.hair.color.setHex(skin.hair ?? tintable.hairBaseColor);
   }
 
   private handleResize(): void {
@@ -1544,7 +1591,7 @@ export class IlhaDoAvoEngine {
       const t = this.reducedMotion.matches ? 0 : this.visualTime;
       this.playerRig.body.position.y = Math.sin(t * 2.6) * 0.024;
       this.playerRig.body.rotation.x = 0;
-      this.playerRig.root.rotation.y = -0.38 + Math.sin(t * 0.8) * 0.095;
+      this.playerRig.root.rotation.y = this.preparing ? this.previewRotation : -0.38 + Math.sin(t * 0.8) * 0.095;
       this.playerRig.leftArm.rotation.x = -0.27 + Math.sin(t * 2.6) * 0.055;
       this.playerRig.rightArm.rotation.x = 0.26;
       this.playerRig.rightLeg.rotation.x = -0.22;
@@ -1564,9 +1611,9 @@ export class IlhaDoAvoEngine {
     this.sunLight.position.set(14, 21, 12);
     this.sunLight.target.position.set(0, 0, 0);
     this.camera.fov = 42;
-    this.camera.position.set(0, narrow ? 3.6 : 2.65, narrow ? 9.6 : 6.45);
+    this.camera.position.set(0, narrow ? 3.6 : 2.65, narrow ? (this.preparing ? 10.1 : 11.7) : 6.45);
     this.camera.lookAt(0, 1.52, 0);
-    this.camera.setViewOffset(w, h, narrow ? 0 : -w * 0.202, h * (narrow ? 0.251 : 0.079), w, h);
+    this.camera.setViewOffset(w, h, narrow ? 0 : -w * 0.202, h * (narrow ? 0.285 : this.preparing ? 0.024 : 0.079), w, h);
   }
 
   private updateCameraPlaying(): void {
@@ -1597,6 +1644,10 @@ export class IlhaDoAvoEngine {
   private updateSimulation(dt: number, realDelta: number): void {
     this.elapsedSeconds += dt;
     this.stageElapsedSeconds += dt;
+    if (this.trial && this.elapsedSeconds >= HERO_TRIAL.duration) {
+      this.finishTrial("timeout");
+      return;
+    }
     // Ficar parado não rende pontos de sobrevivência
     if (this.idleSeconds < IDLE_GRACE_SECONDS) this.score += dt * 1.8;
 
@@ -1606,7 +1657,7 @@ export class IlhaDoAvoEngine {
     const newWave = Math.floor(this.elapsedSeconds / 30) + 1;
     if (newWave > this.wave) {
       this.wave = newWave;
-      if (!this.bossRush && !this.activePortal && !this.enemies.some((e) => e.isBoss)) this.startWave();
+      if (!this.temporaryRun && !this.activePortal && !this.enemies.some((e) => e.isBoss)) this.startWave();
     }
 
     if (this.speechTimer > 0) {
@@ -1634,7 +1685,7 @@ export class IlhaDoAvoEngine {
     this.updatePickups(dt);
     this.updateVfx(realDelta);
     this.updateDamageNumbers(realDelta);
-    if (!this.bossRush) this.updateObjective(dt);
+    if (!this.temporaryRun) this.updateObjective(dt);
   }
 
   // Objetivo secundário opcional: segurar uma área da fase por alguns segundos.
@@ -1869,14 +1920,6 @@ export class IlhaDoAvoEngine {
       this.playerRig.body.position.y = Math.sin(this.visualTime * 3) * 0.04;
     }
 
-    if (this.guestRig) {
-      const rig = this.guestRig;
-      rig.leftLeg.rotation.x = this.playerRig.leftLeg.rotation.x;
-      rig.rightLeg.rotation.x = this.playerRig.rightLeg.rotation.x;
-      rig.body.position.y = this.hero === "evostt" ? 0.12 * Math.sin(this.visualTime * 3) : this.playerRig.body.position.y;
-      for (const t of rig.flashTargets) t.mesh.material = this.playerHitFlash > 0.35 ? this.lib.hitFlashMat : t.baseMaterial;
-    }
-
     const resolved = this.resolveArenaBounds(
       this.playerX,
       this.playerZ,
@@ -1995,7 +2038,8 @@ export class IlhaDoAvoEngine {
   private startWave() {
     const arc = this.wave % 2 === 0;
     const start = this.rng.range(0, Math.PI * 2);
-    const count = Math.min(34, 8 + this.wave * 2);
+    // Os primeiros cercos dão tempo para completar as escolhas iniciais.
+    const count = Math.min(34, 4 + this.wave * 2);
     const cap = MAP_DEFINITIONS[this.currentMapId].maxEnemiesBase;
     for (let i = 0; i < count && this.enemies.length < cap; i++) {
       const theta = start + (i / count) * (arc ? 1.35 : Math.PI * 1.68);
@@ -2004,7 +2048,16 @@ export class IlhaDoAvoEngine {
     this.showBanner(`Onda ${this.wave}: o Muro mandou reforço.`, "wave", 2.1);
   }
 
+  private updateTrialSpawning(): void {
+    this.trialWaves(this.elapsedSeconds, this.spawnTrialEnemy);
+    if (!this.stageBossSpawned && this.elapsedSeconds >= HERO_TRIAL.bossAt) {
+      this.stageBossSpawned = true;
+      this.spawnStageBoss(1);
+    }
+  }
+
   private updateSpawning(dt: number): void {
+    if (this.trial) return this.updateTrialSpawning();
     if (this.bossRush) {
       if (!this.stageBossSpawned && this.stageElapsedSeconds >= 3 && this.phase === "playing") {
         this.stageBossSpawned = true;
@@ -2122,18 +2175,14 @@ export class IlhaDoAvoEngine {
     this.spawnTimer -= dt;
     if (this.spawnTimer <= 0 && this.enemies.length < maxEnemies) {
       const rampSeconds = this.elapsedSeconds * DIFFICULTY_TIME_SCALE;
-      const interval =
-        Math.max(0.38, (0.95 - rampSeconds * 0.0028) / Math.sqrt(mapDef.difficultyMultiplier)) /
-        DIFFICULTIES[this.difficulty].spawnRate;
-      const opening = THREE.MathUtils.clamp((this.elapsedSeconds - 35) / 50, 0, 1);
-      this.spawnTimer = THREE.MathUtils.lerp(1.45, interval, opening) * (hasBoss ? 1.6 : 1);
+      this.spawnTimer = spawnInterval(this.elapsedSeconds, mapDef.difficultyMultiplier, DIFFICULTIES[this.difficulty], hasBoss);
 
       const batchSize =
         rampSeconds > 210
           ? 6
           : rampSeconds > 120
             ? 4
-            : rampSeconds > 45
+            : rampSeconds > 52
               ? 3
               : 2;
 
@@ -2161,9 +2210,9 @@ export class IlhaDoAvoEngine {
     return eligible[0] ?? "fubass";
   }
 
-  private spawnCommonEnemy(fixedDist?: number, heading?: number): void {
+  private spawnCommonEnemy(fixedDist?: number, heading?: number, forcedId?: EnemyArchetypeId): void {
     const mapDef = MAP_DEFINITIONS[this.currentMapId];
-    const archetypeId = this.pickEnemyArchetype();
+    const archetypeId = forcedId ?? this.pickEnemyArchetype();
     const def = ENEMY_ARCHETYPES[archetypeId];
     const angle = heading ?? this.rng.range(0, Math.PI * 2);
     const dist = fixedDist ?? this.rng.range(24, 34);
@@ -2184,7 +2233,6 @@ export class IlhaDoAvoEngine {
     const rampSeconds = Math.min(this.elapsedSeconds, 1900) * DIFFICULTY_TIME_SCALE;
     // Quem começa em uma cidade avançada ainda entra com Pedra no nível 1.
     const stageScale = 1 + (mapDef.difficultyMultiplier - 1) * Math.min(1, this.elapsedSeconds / 120);
-    const scaleFactor = stageScale * (1 + rampSeconds / 178);
     const rig = createEnemyRig(def, this.lib);
     rig.root.position.set(sx, 0, sz);
     this.scene.add(rig.root);
@@ -2192,9 +2240,10 @@ export class IlhaDoAvoEngine {
     const elite = heading !== undefined && this.elapsedSeconds >= 50 && this.enemies.length % 4 === 0;
     const diff = DIFFICULTIES[this.difficulty];
     const endlessStep = this.endlessMode ? Math.min(ENDLESS_STEP_CAP, this.endlessBossKills) : 0;
-    const hpScale = THREE.MathUtils.lerp(1, diff.enemyHp, Math.min(1, this.elapsedSeconds / 95));
+    const hpScale = hordeHealth(this.elapsedSeconds, mapDef.difficultyMultiplier, diff);
+    const damageScale = THREE.MathUtils.lerp(1, diff.enemyDamage, Math.min(1, this.elapsedSeconds / 75));
     const hp = Math.round(
-      def.baseHp * scaleFactor * (elite ? 3.5 : 1) * hpScale * (1 + endlessStep * ENDLESS_HP_STEP)
+      def.baseHp * (elite ? 3.5 : 1) * hpScale * (1 + endlessStep * ENDLESS_HP_STEP)
     );
     if (elite) rig.body.scale.multiplyScalar(1.23);
     this.enemies.push({
@@ -2219,7 +2268,7 @@ export class IlhaDoAvoEngine {
         def.damage *
           (1 + rampSeconds / 630) *
           Math.sqrt(stageScale) *
-          diff.enemyDamage *
+          damageScale *
           (1 + endlessStep * ENDLESS_DAMAGE_STEP)
       ),
       radius: def.radius * (elite ? 1.23 : 1),
@@ -2253,10 +2302,11 @@ export class IlhaDoAvoEngine {
     const scaleOverride = isFinalBoss ? def.scale : def.scale * 1.65;
     const radius = isFinalBoss ? def.radius : def.radius * 1.55;
 
-    const angle = this.rng.range(0, Math.PI * 2);
+    const angle = this.trial ? -Math.PI / 2 : this.rng.range(0, Math.PI * 2);
+    const distance = this.trial ? 10 : 25;
     const pos = this.resolveArenaBounds(
-      this.playerX + Math.cos(angle) * 25,
-      this.playerZ + Math.sin(angle) * 25,
+      this.playerX + Math.cos(angle) * distance,
+      this.playerZ + Math.sin(angle) * distance,
       radius,
       this.mapScene.obstacles
     );
@@ -2272,7 +2322,7 @@ export class IlhaDoAvoEngine {
     const baseBossHp = isFinalBoss ? def.baseHp * 2.8 : (mapDef.order < 4 ? 3000 : 2400) * mapDef.difficultyMultiplier;
     const diff = DIFFICULTIES[this.difficulty];
     const tierGrowth = this.endlessMode ? Math.min(tier - 1, 4) + Math.sqrt(Math.max(0, tier - 5)) : tier - 1;
-    const hp = Math.round(baseBossHp * (1 + tierGrowth * 0.36) * diff.enemyHp * (this.bossRush ? 0.6 : 1));
+    const hp = this.trial ? HERO_TRIAL.bossHp : Math.round(baseBossHp * (1 + tierGrowth * 0.36) * diff.enemyHp * (this.bossRush ? 0.6 : 1));
     this.hitsDuringBoss = 0;
 
     this.enemies.push({
@@ -2353,7 +2403,7 @@ export class IlhaDoAvoEngine {
 
   private getCooldownMultiplier(): number {
     const hypeLevel = this.passives.get("hype_live") ?? 0;
-    const tempo = this.hero === "surskity" ? (this.combo >= 10 ? 0.88 : 1.04) : 1;
+    const tempo = this.hero === "ovelhera_raid" ? (this.combo >= 10 ? 0.88 : 1.04) : 1;
     return [1, 0.9, 0.81, 0.73, 0.66, 0.6][hypeLevel]! * tempo;
   }
 
@@ -2371,42 +2421,34 @@ export class IlhaDoAvoEngine {
         continue;
       }
 
-      let baseCd = 1.0;
       switch (weaponId) {
         case "cadeira":
         case "muro":
         case "raid":
         case "bilu":
-          baseCd = (weaponId === "muro" ? 2.15 : weaponId === "cadeira" ? 1.55 : 1.8) - 0.16 * (level - 1);
           this.fireLiveSkill(weaponId, level);
           break;
         case "pedra":
-          baseCd = 0.74 - (level - 1) * 0.06;
           this.firePedra(level);
           break;
         case "surto":
-          baseCd = Math.max(1.1, 2.3 - (level - 1) * 0.25);
           this.fireSurto(level);
           break;
         case "engrossar_voz":
-          baseCd = Math.max(1.2, 2.4 - (level - 1) * 0.25);
           this.fireEngrossarVoz(level);
           break;
         case "professor_maconha":
-          baseCd = Math.max(2.5, 4.3 - (level - 1) * 0.35);
           this.fireProfessorMaconha(level);
           break;
         case "chuva_tempero":
-          baseCd = Math.max(1.4, 2.55 - (level - 1) * 0.24);
           this.fireChuvaTempero(level);
           break;
         case "esculacho":
-          baseCd = Math.max(0.95, 1.9 - (level - 1) * 0.2);
           this.fireEsculacho(level);
           break;
       }
 
-      this.weaponCooldowns.set(weaponId, baseCd * cdMult);
+      this.weaponCooldowns.set(weaponId, weaponCooldown(weaponId, level) * cdMult);
     }
   }
 
@@ -2667,6 +2709,7 @@ export class IlhaDoAvoEngine {
     const scale = 0.85 + (level - 1) * 0.14;
     const speed = 19 + level * 1.2;
 
+    const volley: Volley = { id: this.nextEntityId++, targets: [] };
     for (let i = 0; i < count; i++) {
       // Uma pedra sempre segue a mira, inclusive nos níveis com quantidade par.
       const spread = Math.ceil(i / 2) * (i % 2 ? 0.22 : -0.22);
@@ -2689,6 +2732,7 @@ export class IlhaDoAvoEngine {
         pierceLeft: pierce,
         bouncesLeft: 0,
         hitIds: new Set(),
+        volley,
         targetEnemyId: null,
         speed,
       });
@@ -2699,7 +2743,7 @@ export class IlhaDoAvoEngine {
 
   private fireSurto(level: number, echo = false): void {
     if (!echo && this.evolutions.has("surto")) this.surtoEcho = 0.45;
-    const radius = 5.0 + (level - 1) * 1.2;
+    const radius = level === 5 ? 10.6 : 5 + (level - 1) * 1.2;
     const damage = (29 + (level - 1) * 10) * (echo ? 0.5 : 1);
     const knockback = 7.2 + level * 1.3;
 
@@ -2731,6 +2775,7 @@ export class IlhaDoAvoEngine {
     const speed = 16;
 
     if (this.evolutions.has("engrossar_voz")) directions.push(baseAngle + Math.PI / 2, baseAngle - Math.PI / 2);
+    const volley: Volley = { id: this.nextEntityId++, targets: [] };
     for (const angle of directions) {
       const waveMesh = this.voiceMesh(radius, angle);
 
@@ -2749,6 +2794,7 @@ export class IlhaDoAvoEngine {
         pierceLeft: 99,
         bouncesLeft: 0,
         hitIds: new Set(),
+        volley,
         targetEnemyId: null,
         speed,
       });
@@ -2804,7 +2850,7 @@ export class IlhaDoAvoEngine {
     for (let i = 0; i < count; i++) {
       let tx = this.playerX + this.rng.range(-12, 12);
       let tz = this.playerZ + this.rng.range(-12, 12);
-      if (this.enemies.length > 0 && i < this.enemies.length && this.rng.chance(0.75)) {
+      if (this.enemies.length > 0 && i < this.enemies.length && (i === 0 || this.rng.chance(0.75))) {
         const target = this.enemies[Math.floor(this.rng.next() * this.enemies.length)]!;
         tx = target.x + this.rng.range(-1.4, 1.4);
         tz = target.z + this.rng.range(-1.4, 1.4);
@@ -2833,6 +2879,7 @@ export class IlhaDoAvoEngine {
     const speed = (17 + level * 1.4) * (evolved ? 1.4 : 1);
 
     const picked = new Set<number>();
+    const volley: Volley = { id: this.nextEntityId++, targets: [] };
     for (let i = 0; i < count; i++) {
       const target = this.findNearestEnemy(this.playerX, this.playerZ, picked);
       if (target) picked.add(target.id);
@@ -2858,6 +2905,7 @@ export class IlhaDoAvoEngine {
         pierceLeft: 0,
         bouncesLeft: bounces,
         hitIds: new Set(),
+        volley,
         targetEnemyId: target?.id ?? null,
         speed,
       });
@@ -2921,7 +2969,7 @@ export class IlhaDoAvoEngine {
           const vLen = Math.hypot(p.vx, p.vz) || 1;
           this.damageEnemy(
             enemy,
-            p.damage,
+            enemy.isBoss || enemy.isMiniboss ? eliteHit(p.kind, p.damage, enemy.id, p.volley) : p.damage,
             (p.vx / vLen) * p.knockback,
             (p.vz / vLen) * p.knockback,
             false,
@@ -2991,7 +3039,8 @@ export class IlhaDoAvoEngine {
           enemy.slowTimer = Math.max(enemy.slowTimer, 0.5);
           enemy.slowFactor = Math.min(enemy.slowFactor, zone.slowFactor);
           if (shouldTick) {
-            this.damageEnemy(enemy, zone.damagePerTick, 0, 0, false, "professor_maconha");
+            const damage = enemy.isBoss || enemy.isMiniboss ? Math.min(13, zone.damagePerTick) : zone.damagePerTick;
+            this.damageEnemy(enemy, damage, 0, 0, false, "professor_maconha");
           }
         }
       }
@@ -3708,12 +3757,14 @@ export class IlhaDoAvoEngine {
     const knowledge = elite ? (this.passives.get("conhecimento") ?? 0) * 0.05 : 0;
     const audience = this.combo >= 10 ? (this.passives.get("plateia") ?? 0) * 0.03 : 0;
     const mastery = this.endlessMode ? Math.min(0.36, Math.max(0, this.playerLevel - 60) * 0.015) : 0;
-    const heroBonus = this.hero === "evostt" ? (enemy.isBoss ? 1.12 : 0.95) : 1;
+    const heroBonus = this.hero === "ovelhera_rasta" ? (enemy.isBoss ? 1.12 : 0.95) : 1;
     let damage = Math.round(rawDamage * heroBonus * (this.talent === "risco" ? 1.08 : 1) * (isCrit ? 1.5 : 1) * (1 + knowledge + audience + mastery));
     const cut = this.passives.get("corte") ?? 0;
     if (!elite && cut && enemy.hp - damage <= enemy.maxHp * cut * 0.04) damage = Math.max(enemy.hp, damage);
     // Conta só o dano que de fato tirou vida (o excesso no golpe final não entra)
-    this.damageDealt.set(source, (this.damageDealt.get(source) ?? 0) + Math.min(damage, enemy.hp));
+    const dealt = Math.min(damage, enemy.hp);
+    this.damageDealt.set(source, (this.damageDealt.get(source) ?? 0) + dealt);
+    if (this.trial) this.trial.damage += dealt;
     enemy.hp -= damage;
     enemy.hitFlash = 1;
     enemy.squashTimer = 1;
@@ -3747,12 +3798,13 @@ export class IlhaDoAvoEngine {
     const mapDef = MAP_DEFINITIONS[this.currentMapId];
     this.kills += 1;
     this.combo++;
+    if (this.trial) this.trial.peakCombo = Math.max(this.trial.peakCombo, this.combo);
     this.comboTime = 2.4;
     if (this.combo % 10 === 0) {
       const bonus = Math.min(250, this.combo * 5);
       this.score += bonus;
       this.audio.play("combo");
-      this.pushDamageNumber(this.playerX, 3.3, this.playerZ, `+${bonus} pts`, "crit");
+      this.pushDamageNumber(this.playerX, 3.3, this.playerZ, this.trial ? `${this.combo}×` : `+${bonus} pts`, "crit");
     }
     this.score += enemy.isFinalBoss
       ? 5000
@@ -3773,6 +3825,8 @@ export class IlhaDoAvoEngine {
       this.triggerHitstop(90, 0.05);
       this.audio.play("boss_down");
       this.spawnShockwave(enemy.x, enemy.z, 12, enemy.isFinalBoss ? 0xf43f5e : 0xfacc15, 0.55);
+
+      if (this.trial) return this.finishTrial("victory");
 
       // Recompensas garantidas
       this.spawnPickup("redbull", enemy.x + 1.4, enemy.z, 0);
@@ -3808,17 +3862,19 @@ export class IlhaDoAvoEngine {
       this.emitSnapshot(true);
     } else {
       this.audio.play("kill");
+      if (this.trial) return;
       const xpKind: PickupKind =
         def.xpValue >= 6 ? "xp_big" : def.xpValue >= 3 ? "xp_medium" : "xp_small";
       this.spawnPickup(xpKind, enemy.x, enemy.z, def.xpValue);
 
       const roll = this.rewards.next();
       // Menos cura gratuita no fim da campanha, onde os abates são mais frequentes.
-      if (roll < 0.004) {
+      const healChance = this.elapsedSeconds < 300 ? 0.004 : 0.0025;
+      if (roll < healChance) {
         this.spawnPickup("redbull", enemy.x + 0.6, enemy.z - 0.5, 0);
-      } else if (roll < 0.008) {
+      } else if (roll < healChance + 0.004) {
         this.spawnPickup("magnet", enemy.x - 0.5, enemy.z + 0.5, 0);
-      } else if (roll < 0.0095 && this.elapsedSeconds > 35) {
+      } else if (roll < healChance + 0.0055 && this.elapsedSeconds > 35) {
         this.spawnPickup("fechar_live", enemy.x, enemy.z + 0.6, 0);
       }
     }
@@ -3975,7 +4031,7 @@ export class IlhaDoAvoEngine {
       this.showBanner("VOU FECHAR A LIVE! (Tela limpa!)", "boss", 2.5);
       for (const enemy of this.enemies) {
         if (enemy.hp <= 0) continue;
-        const dmg = enemy.isBoss ? 180 : 9999;
+        const dmg = enemy.isBoss ? 180 : enemy.isMiniboss ? 360 : 9999;
         this.damageEnemy(enemy, dmg, 0, 0, true, "fechar_live");
       }
       return;
@@ -4180,13 +4236,23 @@ export class IlhaDoAvoEngine {
     this.emitSnapshot(true);
   }
 
+  // Sem RunSummary, o teste não entra na fila de pontuações nem no histórico.
+  private finishTrial(outcome: TrialOutcome): void {
+    if (!this.trial || this.trial.outcome) return;
+    this.trial.outcome = outcome;
+    this.phase = "gameover";
+    this.keys.clear();
+    this.emitSnapshot(true);
+  }
+
   private triggerGameOver(): void {
+    if (this.trial) return this.finishTrial("defeat");
     this.phase = "gameover";
     this.keys.clear();
     this.audio.play("gameover");
     this.summary = this.buildSummary(false);
     // Partida encerrada: o save some para não ser reaberta
-    if (!this.bossRush) this.onPersist?.(null, "checkpoint");
+    if (!this.temporaryRun) this.onPersist?.(null, "checkpoint");
     this.emitSnapshot(true);
   }
 
@@ -4451,9 +4517,10 @@ export class IlhaDoAvoEngine {
         }
       : null;
 
+    const spawnAt = this.trial ? HERO_TRIAL.bossAt : this.bossRush ? 3 : mapDef.bossSpawnSecond;
     const bossCountdownSeconds =
       !this.stageBossSpawned && !activeBoss
-        ? Math.max(0, Math.ceil((this.bossRush ? 3 : mapDef.bossSpawnSecond) - this.stageElapsedSeconds))
+        ? Math.max(0, Math.ceil(spawnAt - this.stageElapsedSeconds))
         : null;
 
     // Minimapa radar (jogador + marcos da cidade + Red Boy + Boss + Portal)
@@ -4551,7 +4618,11 @@ export class IlhaDoAvoEngine {
     }
 
     this.onSnapshot({
+      hero: this.hero,
+      talent: this.talent,
+      startWeapon: this.startWeapon,
       bossRush: this.bossRush,
+      trial: this.trial && { ...this.trial },
       phase: this.phase,
       mapId: this.currentMapId,
       mapName: mapDef.name,

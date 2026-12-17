@@ -1,8 +1,9 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { careerProgress, distinctAdventures } from "@/lib/games/ilha-do-avo/progression";
+import { careerProgress, distinctAdventures, HEROES, HERO_IDS, restoreHero } from "@/lib/games/ilha-do-avo/progression";
 import { weeklyMissions, weeklyRewards } from "@/lib/games/ilha-do-avo/missions";
 import { MAP_IDS } from "@/lib/games/ilha-do-avo/types";
+import { SubmitGameScoreSchema } from "@/lib/types";
 
 const win = {
   run_id: "a", verified: true, mode: "campaign", outcome: "victory",
@@ -18,20 +19,44 @@ test("infinito usa totais acumulados sem duplicar visitas, desbloqueios e medalh
   assert.deepEqual(distinctAdventures(runs), [endless]);
   const progress = careerProgress(runs);
   assert.deepEqual(progress.medals, ["2026-12"]);
-  assert.deepEqual(progress.heroes, ["ovelhera", "evostt", "surskity"]);
+  assert.deepEqual(progress.heroes, ["ovelhera", "ovelhera_rasta", "ovelhera_raid"]);
   assert.equal(progress.talents.length, 6);
   assert.ok(progress.stages.every(stage => stage.visits === 1 && stage.victories === 1));
   assert.deepEqual(careerProgress([invalid]).heroes, ["ovelhera"]);
   assert.deepEqual(careerProgress([invalid, { ...win, challenge_week: "2026-W51" }]).medals, []);
 });
 
-test("treino libera o chefe derrotado e preserva a ordem dos talentos", () => {
+test("treino libera a versão do Ovelhera da fase e preserva a ordem dos talentos", () => {
   const progress = careerProgress([{ ...win, start_map: MAP_IDS[3], bosses_defeated: 1, outcome: "defeat" }]);
-  assert.deepEqual(progress.heroes, ["ovelhera", "surskity"]);
+  assert.deepEqual(progress.heroes, ["ovelhera", "ovelhera_raid"]);
   assert.deepEqual(progress.talents, ["neutro"]);
   assert.equal(progress.stages[4]?.defeats, 1);
   assert.equal(progress.stages[3]?.victories, 1);
   assert.equal(progress.medals.length, 0);
+});
+
+test("saves antigos preservam a arma e só Ovelhera é jogável", () => {
+  assert.deepEqual(HERO_IDS.map(id => HEROES[id].name), ["Ovelhera clássico", "Ovelhera Rastafári", "Rasta Soberbo"]);
+  assert.equal(restoreHero("evostt"), "ovelhera_rasta");
+  assert.equal(HEROES[restoreHero("evostt")].weapon, "bilu");
+  assert.equal(HEROES[restoreHero("surskity")].weapon, "raid");
+  assert.equal(restoreHero(undefined), "ovelhera");
+  for (const id of HERO_IDS) assert.equal(restoreHero(id), id);
+});
+
+test("resultados pendentes migram as versões antigas sem aceitar outros chefes como herói", () => {
+  const hero = SubmitGameScoreSchema.shape.stats.shape.hero;
+  assert.equal(hero.parse("evostt"), "ovelhera_rasta");
+  assert.equal(hero.parse("surskity"), "ovelhera_raid");
+  assert.equal(hero.parse(undefined), undefined);
+  for (const id of HERO_IDS) assert.equal(hero.parse(id), id);
+  assert.equal(hero.safeParse("morango").success, false);
+});
+
+test("visitar a etapa não libera a versão, mas vencer o chefe antes de sair libera", () => {
+  const run = { ...win, reached_map: MAP_IDS[0], bosses_defeated: 0, outcome: "abandoned" };
+  assert.deepEqual(careerProgress([run]).heroes, ["ovelhera"]);
+  assert.deepEqual(careerProgress([{ ...run, bosses_defeated: 1 }]).heroes, ["ovelhera", "ovelhera_rasta"]);
 });
 
 test("missões semanais acumulam apenas campanhas válidas e evoluções distintas", () => {

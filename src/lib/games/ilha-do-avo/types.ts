@@ -343,6 +343,7 @@ export interface CombatSnapshot {
   shots: {
     kind: "pedra" | "esculacho" | "engrossar_voz"; x: number; y: number; z: number;
     vx: number; vz: number; damage: number; radius: number; knockback: number; life: number;
+    volley?: import("./combatBalance").Volley;
     pierceLeft: number; bouncesLeft: number; hitIds: number[]; targetEnemyId: number | null; speed: number;
   }[];
   bolts: {
@@ -424,7 +425,11 @@ export interface SavedRun {
 }
 
 export interface HudSnapshot {
+  readonly hero: import("./progression").Hero;
+  readonly talent: import("./progression").Talent;
+  readonly startWeapon: WeaponId;
   readonly bossRush: boolean;
+  readonly trial: Readonly<import("./heroTrial").TrialStats> | null;
   readonly phase: GamePhase;
   readonly mapId: MapId;
   readonly mapName: string;

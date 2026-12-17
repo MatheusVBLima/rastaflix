@@ -13,6 +13,7 @@ import {
   Waves,
   Compass,
   Settings2,
+  Shirt,
   Star,
   Gem,
   Crown,
@@ -35,6 +36,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { submitGameScore } from "@/actions/gameScoreActions";
+import { HERO_TRIAL } from "@/lib/games/ilha-do-avo/heroTrial";
 import { bossRushRules } from "@/lib/games/ilha-do-avo/stageEvents";
 import { clearGameRun, syncGameRun, uploadGameRun } from "@/actions/gameSaveActions";
 import { IlhaDoAvoEngine } from "@/lib/games/ilha-do-avo/engine";
@@ -49,8 +51,8 @@ import {
 import { challengeSeed, challengeWeekOf } from "@/lib/games/ilha-do-avo/challenge";
 import { PATTERNS } from "@/lib/games/ilha-do-avo/bossPatterns";
 import { FIELD_GUIDE, OVELHERA, RUN_STORY, STAGE_STORY, stageIntro, type StageIntro } from "@/lib/games/ilha-do-avo/lore";
-import { HERO_IDS, HEROES, TALENT_IDS, TALENTS, type Hero, type Talent } from "@/lib/games/ilha-do-avo/progression";
-import { DEFAULT_SKIN_ID, skinById, startWeaponRequirement } from "@/lib/games/ilha-do-avo/collection";
+import { HEROES, restoreHero, TALENTS, type Hero, type Talent } from "@/lib/games/ilha-do-avo/progression";
+import { DEFAULT_SKIN_ID, skinById } from "@/lib/games/ilha-do-avo/collection";
 import { useGameCareer } from "./useGameCareer";
 import {
   GAME_SLUG,
@@ -86,6 +88,7 @@ import { SkillChoices, SkillPaths } from "./SkillChoices";
 import { VirtualJoystick } from "./VirtualJoystick";
 import { GameLeaderboard } from "./GameLeaderboard";
 import { PlayerCareer } from "./PlayerCareer";
+import { RunSetup } from "./RunSetup";
 import { RunAnalysis } from "./RunAnalysis";
 
 const locationArt = {
@@ -133,7 +136,27 @@ export function IlhaDoAvoGame() {
   const [selectedMap, setSelectedMap] = useState<MapId>("ilha_avo_romeno");
   const [difficulty, setDifficulty] = useState<DifficultyId>("normal");
   // Desbloqueios da conta. Visitante joga com o visual clássico e a Pedra.
-  const { data: career } = useGameCareer(userId);
+  const { data: career, isLoading: loadingCareer } = useGameCareer(userId);
+  const priorUnlocks = useRef<{ userId: string; heroes: Hero[] } | null>(null);
+  useEffect(() => {
+    if (!userId || !career?.progress) {
+      priorUnlocks.current = null;
+      return;
+    }
+    const before = priorUnlocks.current;
+    const { heroes } = career.progress;
+    priorUnlocks.current = { userId, heroes };
+    if (before?.userId !== userId) return;
+    for (const id of heroes) {
+      if (!before.heroes.includes(id)) {
+        toast.success(`${HEROES[id].name} liberado!`, {
+          description: "Escolha a nova versão em Preparar partida no menu do jogo.",
+        });
+      }
+    }
+  }, [userId, career?.progress]);
+  const [preview, setPreview] = useState<Hero | null>(null);
+  const setupButton = useRef<HTMLButtonElement>(null);
   const [preferredHero, setPreferredHero] = useState<Hero>("ovelhera");
   const [preferredTalent, setPreferredTalent] = useState<Talent>("neutro");
   const hero = career?.progress?.heroes.includes(preferredHero) ? preferredHero : "ovelhera";
@@ -154,12 +177,15 @@ export function IlhaDoAvoGame() {
         hero?: Hero;
         talent?: Talent;
       };
-      setPreferredHero(stored.hero ?? "ovelhera");
+      setPreferredHero(restoreHero(stored.hero));
       setPreferredTalent(stored.talent ?? "neutro");
       setPreferredSkin(stored.skin ?? DEFAULT_SKIN_ID);
       setPreferredStart(stored.startWeapon ?? "pedra");
     } catch {
-      /* ignore */
+      setPreferredHero("ovelhera");
+      setPreferredTalent("neutro");
+      setPreferredSkin(DEFAULT_SKIN_ID);
+      setPreferredStart("pedra");
     }
   }, [saveProfile]);
 
@@ -183,21 +209,17 @@ export function IlhaDoAvoGame() {
     },
     [preferredStart, savePreferences]
   );
-  const selectStartWeapon = useCallback(
-    (id: WeaponId) => {
-      setPreferredStart(id);
-      savePreferences({ skin: preferredSkin, startWeapon: id });
-    },
-    [preferredSkin, savePreferences]
-  );
-
   const engineReady = hud !== null;
   useEffect(() => {
     if (engineReady) engineRef.current?.setSkin(skinById(skinId));
   }, [skinId, engineReady]);
 
+  useEffect(() => {
+    if (hud?.phase === "title") engineRef.current?.previewHero(preview ?? hero, preview !== null);
+  }, [hero, preview, hud?.phase]);
+
   const [intro, setIntro] = useState<StageIntro | null>(null);
-  const openingMap = hud?.phase === "playing" && !hud.bossRush && hud.stageElapsedSeconds < 2 ? hud.mapId : null;
+  const openingMap = hud?.phase === "playing" && !hud.bossRush && !hud.trial && hud.stageElapsedSeconds < 2 ? hud.mapId : null;
   useEffect(() => {
     if (!openingMap) {
       setIntro(null);
@@ -305,6 +327,7 @@ export function IlhaDoAvoGame() {
   // Procura uma partida salva deste perfil (a conta e o visitante têm saves separados)
   useEffect(() => {
     setConfirmSave(null);
+    setPreview(null);
     setSyncing(false);
     saveProfileRef.current = saveProfile;
     if (!saveProfile) return;
@@ -483,7 +506,7 @@ export function IlhaDoAvoGame() {
 
   // Auto-salva pontuação ao encerrar a run (gameover ou vitória final)
   useEffect(() => {
-    if (!hud || hud.bossRush || (hud.phase !== "gameover" && hud.phase !== "victory") || !hud.summary) return;
+    if (!hud || hud.bossRush || hud.trial || (hud.phase !== "gameover" && hud.phase !== "victory") || !hud.summary) return;
     persistSummary(hud.summary);
   }, [hud, persistSummary]);
 
@@ -513,6 +536,26 @@ export function IlhaDoAvoGame() {
     setSelectedMap(mapId);
     engineRef.current?.selectMap(mapId);
   }, []);
+
+  const closeSetup = (map?: MapId) => {
+    setPreview(null);
+    if (map) handleSelectMap(map);
+    requestAnimationFrame(() => setupButton.current?.focus({ preventScroll: true }));
+  };
+
+  const tryHero = (id: Hero, weapon: WeaponId) => {
+    engineRef.current?.startNewRun(HERO_TRIAL.map, { trial: true, hero: id, startWeapon: weapon });
+    if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+  };
+
+  const leaveTrial = () => {
+    engineRef.current?.returnToTitle();
+    engineRef.current?.selectMap(selectedMap);
+    requestAnimationFrame(() => {
+      const selected = stageRef.current?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+      selected?.focus({ preventScroll: true });
+    });
+  };
 
   const handleResume = useCallback(() => {
     if (!savedRun) return;
@@ -570,7 +613,9 @@ export function IlhaDoAvoGame() {
         target,
         weekly
           ? { seed: challengeSeed(week), difficulty: "normal", challengeWeek: week }
-          : { difficulty: mode === "same" && hud ? hud.difficulty : difficulty, startWeapon, hero, talent }
+          : mode === "same" && hud
+            ? { difficulty: hud.difficulty, startWeapon: hud.startWeapon, hero: hud.hero, talent: hud.talent }
+            : { difficulty, startWeapon, hero, talent }
       );
       if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
     },
@@ -658,8 +703,8 @@ export function IlhaDoAvoGame() {
             {/* Barra de XP fina no topo absoluto */}
             <div className="pointer-events-none absolute inset-x-0 top-0 z-20 h-2 bg-black/60">
               <div
-                className="h-full bg-emerald-400 transition-[width] duration-150"
-                style={{ width: `${xpPct}%` }}
+                className={cn("h-full transition-[width] duration-150", hud.trial ? "bg-amber-300" : "bg-emerald-400")}
+                style={{ width: `${hud.trial ? 100 * (1 - hud.elapsedSeconds / HERO_TRIAL.duration) : xpPct}%` }}
               />
             </div>
 
@@ -737,7 +782,12 @@ export function IlhaDoAvoGame() {
                   </span>
                   <span className="hidden h-4 w-px bg-white/20 @min-[925px]:block" />
                   <span className="font-display text-sm font-bold tracking-tight tabular-nums @min-[600px]:text-lg">
-                    {formatClock(hud.elapsedSeconds)}
+                    {hud.trial ? (
+                      <span className={hud.elapsedSeconds >= HERO_TRIAL.duration - 10 ? "text-rose-300" : "text-amber-200"}>
+                        <span className="mr-1 hidden text-xs @min-[480px]:inline">Teste</span>
+                        {formatClock(HERO_TRIAL.duration - hud.elapsedSeconds)}
+                      </span>
+                    ) : formatClock(hud.elapsedSeconds)}
                   </span>
                   {hud.bossCountdownSeconds !== null && hud.bossCountdownSeconds > 0 && (
                     <>
@@ -826,7 +876,7 @@ export function IlhaDoAvoGame() {
                 <div className="flex items-center gap-1.5">
                   <div className="absolute top-10 right-2 flex items-center gap-2.5 rounded-lg border border-white/15 bg-black/65 px-2 @min-[740px]:static py-1.5 text-xs font-semibold text-white backdrop-blur-md">
                     <span className="hidden font-display text-sm font-bold text-white tabular-nums @min-[550px]:block">
-                      {hud.score.toLocaleString("pt-BR")}
+                      {hud.trial ? `${hud.trial.damage.toLocaleString("pt-BR")} dano` : hud.score.toLocaleString("pt-BR")}
                     </span>
                     <span className="inline-flex items-center gap-1 text-white/80 tabular-nums">
                       <Skull className="size-3.5 text-rose-400" aria-hidden />
@@ -1000,8 +1050,32 @@ export function IlhaDoAvoGame() {
           <AudioSettings hud={hud} engine={engineRef} onBack={() => setAudioOpen(false)} />
         )}
 
-        {!audioOpen && (!hud || hud.phase === "title") && (
-          <div inert={Boolean(savedRun && confirmSave)} className="absolute inset-0 z-30 flex flex-col justify-between overflow-y-auto bg-[linear-gradient(0deg,#0c1020_0%,#0c1020f7_33%,transparent_65%)] p-4 text-white @min-[690px]:bg-[linear-gradient(0deg,#0c1020f7,transparent_29%),linear-gradient(90deg,#0b101ff5,#101429b8_30%,transparent_63%)] @min-[690px]:p-[3.5cqw]">
+        {preview && (
+          <div hidden={hud?.phase !== "title"}>
+            <RunSetup
+              key={saveProfile}
+              hero={preview}
+              talent={talent}
+              startWeapon={startWeapon}
+              career={career}
+              signedIn={!!isSignedIn}
+              onTrial={weapon => tryHero(preview, weapon)}
+              onPreview={setPreview}
+              onTurn={dir => engineRef.current?.turnPreview(dir)}
+              onApply={choice => {
+                setPreferredHero(choice.hero);
+                setPreferredTalent(choice.talent);
+                setPreferredStart(choice.startWeapon);
+                savePreferences(choice);
+                closeSetup();
+              }}
+              onBack={closeSetup}
+            />
+          </div>
+        )}
+
+        {!preview && !audioOpen && (!hud || hud.phase === "title") && (
+          <div inert={Boolean(savedRun && confirmSave)} className="absolute inset-0 z-30 flex flex-col justify-between overflow-y-auto bg-[linear-gradient(0deg,#0c1020_0%,#0c1020f7_56%,transparent_73%)] p-4 text-white @min-[690px]:bg-[linear-gradient(0deg,#0c1020f7,transparent_29%),linear-gradient(90deg,#0b101ff5,#101429b8_30%,transparent_63%)] @min-[690px]:p-[3.5cqw]">
             <div className="flex items-center justify-end gap-2">
               {localBest > 0 && (
                 <span className="mr-auto inline-flex items-center gap-2 rounded-lg bg-slate-950/75 px-3 py-2 text-xs font-bold tabular-nums">
@@ -1015,7 +1089,7 @@ export function IlhaDoAvoGame() {
                 aria-label="Ajustes de áudio"
                 title="Ajustes de áudio"
                 onClick={() => setAudioOpen(true)}
-                className="grid size-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950"
+                className="absolute top-[4.25rem] right-4 grid size-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950 @min-[480px]:static"
               >
                 <Settings2 size={18} />
               </button>
@@ -1030,7 +1104,7 @@ export function IlhaDoAvoGame() {
                 className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/65 px-2 text-xs font-bold hover:bg-slate-950"
               >
                 {hud?.muted || promptAudio ? <VolumeX size={18} /> : <Volume2 size={18} />}
-                {promptAudio && <span className={localBest > 0 ? "hidden @min-[410px]:inline" : ""}>Ativar música</span>}
+                {promptAudio && <span className="hidden @min-[530px]:inline">Ativar música</span>}
               </button>
               <button
                 type="button"
@@ -1042,7 +1116,7 @@ export function IlhaDoAvoGame() {
               </button>
             </div>
 
-            <div className="mt-auto mb-5 text-center @min-[690px]:my-auto @min-[690px]:w-[48%] @min-[690px]:text-left">
+            <div className="mt-auto mb-3 pt-[min(24vh,200px)] text-center @min-[690px]:my-auto @min-[690px]:pt-0 @min-[690px]:w-[48%] @min-[690px]:text-left">
               <p className="mb-2 flex items-center justify-center gap-2 text-[11px] font-bold tracking-[.14em] text-amber-300 uppercase drop-shadow @min-[690px]:justify-start @min-[690px]:text-xs">
                 <MapPin className="size-4" aria-hidden />
                 Fase 0{activeMapDef.order} · {activeMapDef.stateLabel}
@@ -1059,7 +1133,7 @@ export function IlhaDoAvoGame() {
               {savedRun && (
                 <div className="mx-auto mt-4 max-w-sm rounded-xl border border-emerald-300/50 bg-slate-950/80 p-3 text-left @min-[690px]:mx-0 @min-[690px]:mt-6">
                   <p className="text-[11px] font-bold tracking-[.12em] text-emerald-300 uppercase">
-                    Partida em andamento
+                    Partida em andamento · {HEROES[restoreHero(savedRun.abandonSummary.stats?.hero)].name}
                   </p>
                   <p className="mt-1 text-sm font-semibold tabular-nums">
                     {MAP_DEFINITIONS[savedRun.mapId].name} · {formatClock(Math.floor(savedRun.elapsedSeconds))} · Nv.
@@ -1087,17 +1161,31 @@ export function IlhaDoAvoGame() {
                   </div>
                 </div>
               )}
-              <Button
-                size="lg"
-                onClick={() => savedRun ? setConfirmSave("free") : handleStart(activeMapDef.id)}
-                disabled={!hud || !saveProfile || syncing}
-                aria-label={savedRun ? `Nova partida em ${activeMapDef.name}` : `Jogar em ${activeMapDef.name}`}
-                className="mt-4 h-11 rounded-xl border-t border-amber-100 bg-amber-400 px-8 font-display text-base font-bold text-slate-950 shadow-[0_4px_0_#ae570d,0_8px_18px_#0003] hover:bg-amber-300 active:translate-y-0.5 @min-[690px]:mt-6 @min-[920px]:h-13"
-              >
-                <Play className="size-4 fill-current" aria-hidden />
-                {!hud || !saveProfile ? "Carregando…" : syncing ? "Sincronizando…" : savedRun ? "Nova partida" : "Jogar"}
-              </Button>
-              <div className="mt-4 flex flex-wrap items-center justify-center gap-2 @min-[690px]:justify-start">
+              <div className="mt-3 flex flex-wrap items-center justify-center gap-2 @min-[690px]:mt-5 @min-[690px]:justify-start">
+                <Button
+                  size="lg"
+                  onClick={() => savedRun ? setConfirmSave("free") : handleStart(activeMapDef.id)}
+                  disabled={!hud || !saveProfile || syncing}
+                  aria-label={savedRun ? `Nova partida em ${activeMapDef.name}` : `Jogar em ${activeMapDef.name}`}
+                  className="h-11 rounded-xl border-t border-amber-100 bg-amber-400 px-4 font-display text-base font-bold text-slate-950 shadow-[0_4px_0_#ae570d,0_8px_18px_#0003] hover:bg-amber-300 active:translate-y-0.5 @min-[690px]:px-8 @min-[920px]:h-13"
+                >
+                  <Play className="size-4 fill-current" aria-hidden />
+                  {!hud || !saveProfile ? "Carregando…" : syncing ? "Sincronizando…" : savedRun ? "Nova partida" : "Jogar"}
+                </Button>
+                <button type="button" ref={setupButton} aria-label="Preparar partida"
+                  onClick={() => {
+                    setPreview(hero);
+                    if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+                  }}
+                  disabled={!hud || !saveProfile || loadingCareer}
+                  className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/35 bg-slate-950/70 px-3 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 @min-[920px]:h-13 @min-[920px]:text-sm">
+                  <Shirt className="size-4 text-amber-300" />
+                  <span className="text-left">Preparar<span className="hidden @min-[480px]:inline"> partida</span>
+                    <span className="block text-[10px] text-white/80">{HEROES[hero].name}</span>
+                  </span>
+                </button>
+              </div>
+              <div className="mt-4 flex flex-wrap items-center justify-center gap-1 @min-[690px]:justify-start @min-[690px]:gap-2">
                 <div role="radiogroup" aria-label="Dificuldade" className="flex rounded-lg border border-white/25 bg-slate-950/75 p-0.5">
                   {DIFFICULTY_LIST.map((d) => (
                     <button
@@ -1108,7 +1196,7 @@ export function IlhaDoAvoGame() {
                       title={d.description}
                       onClick={() => setDifficulty(d.id)}
                       className={cn(
-                        "rounded-md px-2.5 py-1.5 text-[11px] font-bold transition-colors",
+                        "rounded-md px-1.5 py-1.5 text-[11px] font-bold transition-colors @min-[450px]:px-2.5",
                         difficulty === d.id ? "bg-amber-300 text-slate-950" : "text-white/80 hover:text-white"
                       )}
                     >
@@ -1121,7 +1209,7 @@ export function IlhaDoAvoGame() {
                   disabled={!hud || !saveProfile || syncing}
                   onClick={() => savedRun ? setConfirmSave("weekly") : handleStart(undefined, "weekly")}
                   title="Mesma sequência de sorteios para todos, na dificuldade normal, com ranking próprio"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-slate-950/75 px-2.5 text-[11px] font-bold text-emerald-200 hover:bg-slate-800"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-slate-950/75 px-1.5 text-[11px] font-bold text-emerald-200 @min-[450px]:px-2.5 hover:bg-slate-800"
                 >
                   <Swords className="size-3.5" aria-hidden />
                   Desafio semanal
@@ -1138,70 +1226,6 @@ export function IlhaDoAvoGame() {
                 </button>
                 <span className="text-[11px] text-white/80">Treino diário · 5 chefes · sem save ou ranking</span>
               </div>
-              {isSignedIn && (
-                <details className="mt-2 max-w-md rounded-lg bg-slate-950/75 px-3 py-2 text-xs text-white">
-                  <summary className="cursor-pointer font-semibold">
-                    Preparar partida · {HEROES[hero].name} · {TALENTS[talent].name}
-                  </summary>
-                  <div className="mt-2 grid gap-2">
-                    <label className="flex items-center justify-between gap-2">
-                      Personagem
-                      <select value={hero} className="h-8 rounded bg-slate-800 px-2"
-                        onChange={(e) => {
-                          const id = e.target.value as Hero;
-                          setPreferredHero(id);
-                          savePreferences({ hero: id });
-                        }}>
-                        {HERO_IDS.map(id => {
-                          const locked = id !== "ovelhera" && !career?.progress?.heroes.includes(id);
-                          return <option key={id} disabled={locked} value={id}>
-                            {HEROES[id].name}{locked && ` · vença a fase ${HEROES[id].stage}`}
-                          </option>;
-                        })}
-                      </select>
-                    </label>
-                    <p className="text-white/80">{HEROES[hero].detail}</p>
-                    {hero === "ovelhera" && (
-                    <label className="mt-2 inline-flex items-center gap-2 text-[11px] font-bold text-white/85">
-                      Arma inicial
-                      <select
-                        value={startWeapon}
-                        onChange={(event) => selectStartWeapon(event.target.value as WeaponId)}
-                        className="h-8 rounded-lg border border-white/25 bg-slate-950/80 px-2 text-[11px] font-bold text-white"
-                      >
-                        {WEAPON_LIST.map((weapon) => {
-                          const unlocked = unlockedStarts.includes(weapon.id);
-                          return (
-                            <option key={weapon.id} value={weapon.id} disabled={!unlocked}>
-                              {weapon.name}
-                              {unlocked ? "" : ` (${startWeaponRequirement(weapon.id)})`}
-                            </option>
-                          );
-                        })}
-                      </select>
-                    </label>
-                    )}
-                    <label className="flex items-center justify-between gap-2">
-                      Talento
-                      <select value={talent} className="h-8 min-w-0 rounded bg-slate-800 px-2"
-                        onChange={(e) => {
-                          const id = e.target.value as Talent;
-                          setPreferredTalent(id);
-                          savePreferences({ talent: id });
-                        }}>
-                        {TALENT_IDS.map(id => {
-                          const locked = id !== "neutro" && !career?.progress?.talents.includes(id);
-                          return <option key={id} disabled={locked} value={id}>
-                            {TALENTS[id].name}{locked && ` · vença até a fase ${TALENTS[id].stage}`}
-                          </option>;
-                        })}
-                      </select>
-                    </label>
-                    <p className="text-white/80">{TALENTS[talent].detail}</p>
-                    <p className="text-amber-200">Desafio semanal e maratona têm equipamento fixo.</p>
-                  </div>
-                </details>
-              )}
               <p className="mt-3 text-[11px] font-medium text-white/80 @min-[920px]:text-xs">
                 <span className="[@media(pointer:coarse)]:hidden">WASD ou setas para mover</span>
                 <span className="hidden [@media(pointer:coarse)]:inline">Arraste o controle para mover</span>
@@ -1279,6 +1303,9 @@ export function IlhaDoAvoGame() {
             <div className="m-auto w-full max-w-sm space-y-3 rounded-2xl border-2 border-amber-200/60 bg-[#191930] p-4 text-white shadow-2xl">
               <div className="space-y-1 text-center">
                 <h3 className="font-display text-2xl font-bold">Jogo pausado</h3>
+                <p className="text-xs font-bold text-amber-200">
+                  {HEROES[hud.hero].name} · {hud.trial ? "Teste" : hud.bossRush ? "Maratona" : TALENTS[hud.talent].name}
+                </p>
                 <p className="flex items-center justify-center gap-3 text-xs text-zinc-400 tabular-nums">
                   <span>{hud.mapName}</span>
                   <span>Tempo {formatClock(hud.elapsedSeconds)}</span>
@@ -1374,7 +1401,12 @@ export function IlhaDoAvoGame() {
                         </label>
                       ))}
                     </div>
-                    {pauseAction ? (
+                    {hud.trial ? (
+                      <div className="grid grid-cols-2 gap-2">
+                        <Button variant="secondary" onClick={() => tryHero(hud.hero, hud.startWeapon)}>Repetir teste</Button>
+                        <Button variant="secondary" onClick={leaveTrial}>Sair do teste</Button>
+                      </div>
+                    ) : pauseAction ? (
                       <div className="space-y-2 rounded-lg border border-rose-300/30 bg-rose-950/30 p-3">
                         <p role="alert" className="text-center text-sm text-rose-100">
                           {pauseAction === "end" ? "Encerrar a partida?" : hud.bossRush ? "Reiniciar a maratona?" : "Reiniciar a fase?"} Você não poderá retomar esta partida.
@@ -1413,7 +1445,7 @@ export function IlhaDoAvoGame() {
                         Não foi possível salvar neste navegador. A partida continua pausada.
                       </p>
                     )}
-                    {!hud.bossRush && <Button
+                    {!hud.bossRush && !hud.trial && <Button
                       variant="outline"
                       onClick={handleSaveAndExit}
                       disabled={!saveProfile}
@@ -1426,6 +1458,45 @@ export function IlhaDoAvoGame() {
                 )}
               </div>
             </div>
+          </div>
+        )}
+
+        {hud?.phase === "gameover" && hud.trial?.outcome && (
+          <div className="absolute inset-0 z-30 flex overflow-y-auto bg-slate-950/70 p-3 backdrop-blur-sm">
+            <section aria-label="Resultado do teste" className="m-auto w-full max-w-sm space-y-4 rounded-2xl border border-amber-200/50 bg-[#101629] p-4 text-center text-white shadow-2xl">
+              <div className="flex items-center justify-center gap-2 text-sm font-bold text-amber-200">
+                <SkillArt id={hud.startWeapon} className="size-8" />
+                {HEROES[hud.hero].name} · {formatClock(hud.elapsedSeconds)}
+              </div>
+              <h3 className="font-display text-2xl font-bold">
+                {hud.trial.outcome === "victory" ? `${activeMapDef.bossDisplayName} derrotado!` :
+                  hud.trial.outcome === "timeout" ? "Tempo esgotado" : "Fim do teste"}
+              </h3>
+              {hud.trial.outcome !== "victory" && (
+                <p className="text-sm text-slate-200">
+                  {hud.boss
+                    ? `Faltou tirar ${hud.boss.hp} de vida de ${hud.boss.name}. Desvie da investida e volte a se aproximar.`
+                    : "Mantenha distância e junte a horda para acertar vários inimigos por ataque."}
+                </p>
+              )}
+              <dl className="grid grid-cols-3 divide-x divide-white/10 rounded-xl bg-black/25 py-3">
+                {[
+                  ["Abates", hud.kills],
+                  ["Dano", hud.trial.damage.toLocaleString("pt-BR")],
+                  ["Combo máx.", `${hud.trial.peakCombo}×`],
+                ].map(([label, value]) => (
+                  <div key={label}>
+                    <dt className="text-xs text-slate-300">{label}</dt>
+                    <dd className="font-display text-xl font-bold tabular-nums">{value}</dd>
+                  </div>
+                ))}
+              </dl>
+              <p className="text-xs text-slate-300">O teste não altera sua partida, carreira ou ranking.</p>
+              <div className="grid grid-cols-2 gap-2">
+                <Button variant="secondary" onClick={leaveTrial}>Ver versões</Button>
+                <Button autoFocus className="bg-amber-400 px-2 font-bold text-slate-950 hover:bg-amber-300" onClick={() => tryHero(hud.hero, hud.startWeapon)}>Repetir teste</Button>
+              </div>
+            </section>
           </div>
         )}
 

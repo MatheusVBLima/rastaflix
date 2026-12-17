@@ -1,12 +1,20 @@
 import { MAP_IDS, type WeaponId } from "./types";
 
-export const HERO_IDS = ["ovelhera", "evostt", "surskity"] as const;
+export const HERO_IDS = ["ovelhera", "ovelhera_rasta", "ovelhera_raid"] as const;
 export type Hero = typeof HERO_IDS[number];
 export const HEROES = {
-  ovelhera: { name: "Ovelhera", stage: 0, weapon: null, detail: "Escolha sua arma inicial entre as que já descobriu." },
-  evostt: { name: "Evostt", stage: 1, weapon: "bilu", detail: "Sinal do Bilu · +12% de dano contra chefes, −5% contra a horda." },
-  surskity: { name: "Surskity", stage: 4, weapon: "raid", detail: "Raid do Chat · recarga 12% menor com combo de 10, 4% maior fora dele." },
+  ovelhera: { name: "Ovelhera clássico", stage: 0, weapon: null, detail: "Escolha sua arma inicial entre as que já descobriu." },
+  ovelhera_rasta: { name: "Ovelhera Rastafári", stage: 1, weapon: "bilu", detail: "Causa 12% mais dano aos chefes e 5% menos à horda." },
+  ovelhera_raid: { name: "Rasta Soberbo", stage: 4, weapon: "raid", detail: "A Camisa da Soberba reduz a recarga em 12% com combo de 10 ou mais. Abaixo disso, a recarga aumenta 4%." },
 } as const satisfies Record<Hero, { name: string; stage: number; weapon: WeaponId | null; detail: string }>;
+
+// A primeira versão gravava o ID do chefe nas preferências, nos saves e nos resultados.
+export const LEGACY_HERO_IDS = ["evostt", "surskity"] as const;
+export function restoreHero(id: unknown): Hero {
+  if (id === "evostt") return "ovelhera_rasta";
+  if (id === "surskity") return "ovelhera_raid";
+  return HERO_IDS.find(hero => hero === id) ?? "ovelhera";
+}
 
 export const TALENT_IDS = ["neutro", "sorte", "filtro", "corrida", "coleta", "risco"] as const;
 export type Talent = typeof TALENT_IDS[number];

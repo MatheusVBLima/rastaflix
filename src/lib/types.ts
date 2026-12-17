@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { HERO_IDS, TALENT_IDS } from "@/lib/games/ilha-do-avo/progression";
+import { HERO_IDS, LEGACY_HERO_IDS, restoreHero, TALENT_IDS } from "@/lib/games/ilha-do-avo/progression";
 import { DIFFICULTY_IDS, MAP_IDS } from "@/lib/games/ilha-do-avo/types";
 import { CHALLENGE_WEEK_PATTERN } from "@/lib/games/ilha-do-avo/challenge";
 
@@ -571,7 +571,7 @@ export const SubmitGameScoreSchema = z.object({
       .max(12),
   }),
   stats: z.object({
-    hero: z.enum(HERO_IDS).optional(),
+    hero: z.enum([...HERO_IDS, ...LEGACY_HERO_IDS]).transform(restoreHero).optional(),
     talent: z.enum(TALENT_IDS).optional(),
     damageDealt: z
       .array(z.object({ id: z.string().max(40), amount: z.number().int().min(0).max(2_000_000_000) }))

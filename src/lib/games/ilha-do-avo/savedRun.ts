@@ -44,7 +44,7 @@ export function isPlayableSave(value: unknown): value is SavedRun {
         save.evolutions, save.weaponCooldowns].every(Array.isArray)) return false;
   const c = save.combat;
   return !c || ([c.shots, c.bolts, c.clouds, c.meteors, c.dangers, c.said].every(Array.isArray)
-    && c.shots.every((p) => Array.isArray(p?.hitIds)));
+    && c.shots.every((p) => Array.isArray(p?.hitIds) && (!p.volley || Array.isArray(p.volley.targets))));
 }
 
 export function loadSavedRun(profile: string): SavedRun | null {
