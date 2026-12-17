@@ -19,7 +19,7 @@ import type { AdminUserDetail } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const GAME_NAMES: Record<string, string> = {
-  "ilha-do-avo-romeno": "Ovelhera Survivors",
+  "ilha-do-avo-romeno": "Ovelheira Survivors",
 };
 
 function weaponName(id: string) {

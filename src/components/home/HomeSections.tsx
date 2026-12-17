@@ -9,6 +9,7 @@ import { SmileIcon } from "@/components/icons/animated/smile";
 import { HandFistIcon } from "@/components/icons/animated/hand-fist";
 import { LayoutGridIcon } from "@/components/icons/animated/layout-grid";
 import { Gamepad2Icon } from "@/components/icons/animated/gamepad-2";
+import { GAME_COVER } from "@/lib/games/ilha-do-avo/presentation";
 import { SectionTile } from "./SectionTile";
 
 /** Grade de seções da home: o acervo primeiro, depois os jogos e a comunidade. */
@@ -62,8 +63,9 @@ export function HomeSections() {
           <SectionTile
             href="/jogos"
             slug="jogos"
+            cover={GAME_COVER}
             title="Jogos"
-            description="Ovelhera Survivors e outros jogos."
+            description="Ovelheira Survivors e outros jogos."
             icon={Gamepad2Icon}
             featured
             className="sm:col-span-2 lg:col-span-4"

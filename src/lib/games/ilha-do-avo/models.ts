@@ -667,18 +667,20 @@ export function createOvelheraRig(lib: SharedAssetLibrary, hero: Hero = "ovelher
     part(eyeWhite, sx * 0.12 - 0.012, 0.034, 0.309, 0.023, 0.028, 0.01);
     part(dark, sx * 0.135, 0.105, 0.275, 0.158, 0.047, 0.036).rotation.z = sx * 0.22;
     part(dark, sx * 0.052, -0.115, 0.29, 0.132, 0.056, 0.038).rotation.z = -sx * 0.21;
-    const earring = new THREE.Mesh(lib.torusUnit, silverMat);
-    earring.scale.setScalar(0.119);
-    earring.rotation.y = sx * 0.68;
-    earring.position.set(sx * 0.325, -0.14, 0.04);
-    headGroup.add(earring);
   }
+  // De frente (+Z), os riscos ficam à nossa esquerda e o brinco à nossa direita.
+  part(skinMat, -0.161, 0.111, 0.292, 0.013, 0.058, 0.008).rotation.z = 0.26;
+  part(skinMat, -0.186, 0.116, 0.289, 0.012, 0.047, 0.008).rotation.z = 0.26;
+  part(silverMat, 0.338, -0.096, 0.041, 0.044, 0.045, 0.039);
   part(skinMat, 0, -0.065, 0.293, 0.085, 0.075, 0.068);
   part(dark, 0, -0.163, 0.273, 0.095, 0.019, 0.021);
   part(dark, 0, -0.23, 0.235, 0.17, 0.134, 0.1);
 
   if (rasta) addRastaHair(headGroup, hairMat, lib);
-  else addClassicHair(headGroup, hairMat);
+  else {
+    addClassicHair(headGroup, head, hairMat);
+    hitMaterials.push(head.material);
+  }
 
   return {
     root, body, leftLeg, rightLeg, leftArm, rightArm, redBullAura, hitMaterials,
@@ -778,19 +780,51 @@ function addRastaHair(head: THREE.Group, hair: THREE.Material, lib: SharedAssetL
   }
 }
 
-function addClassicHair(headGroup: THREE.Group, hairMat: THREE.Material) {
-  // Silhueta única do afro. Ondulação suave nas bordas e testa livre.
-  const afro = new THREE.SphereGeometry(1, 48, 32);
-  const locks = afro.getAttribute("position");
-  for (let i = 0; i < locks.count; i++) {
-    const x = locks.getX(i);
-    const y = locks.getY(i);
-    const z = locks.getZ(i);
-    const ripple = 1 + 0.027 * Math.sin(8 * x + 5 * z) * Math.cos(8 * y - 3 * z)
-      + 0.011 * Math.sin(x * 22 + y * 18 + z * 10);
-    const line = y < 0 ? -Math.pow(-y, 0.64) : y;
-    locks.setXYZ(i, x * 0.503 * ripple, 0.32 + line * 0.35 * ripple + z * 0.145, z * 0.44 * ripple - 0.064);
+function addClassicHair(
+  headGroup: THREE.Group,
+  head: THREE.Mesh<THREE.BufferGeometry, THREE.MeshStandardMaterial>,
+  hairMat: THREE.MeshStandardMaterial
+) {
+  // O degradê acompanha a própria cabeça, sem cobrir a testa nem o brinco.
+  const scalp = head.geometry.getAttribute("position");
+  const colors = new THREE.BufferAttribute(new Float32Array(scalp.count * 3), 3);
+  const stubble = new THREE.Color(0x211921);
+  const color = new THREE.Color();
+  for (let i = 0; i < scalp.count; i++) {
+    const y = scalp.getY(i), z = scalp.getZ(i);
+    const temple = 1 - THREE.MathUtils.smoothstep(z, 0.095, 0.17);
+    const nape = THREE.MathUtils.smoothstep(-z, 0.02, 0.25);
+    const fade = THREE.MathUtils.smoothstep(y + nape * 0.17, -0.036, 0.15) * temple;
+    color.copy(head.material.color).lerp(stubble, Math.sqrt(fade));
+    colors.setXYZ(i, color.r, color.g, color.b);
   }
+  head.geometry.setAttribute("color", colors);
+  head.material = head.material.clone();
+  head.material.color.setHex(0xffffff);
+  head.material.vertexColors = true;
+
+  // Uma só malha para o topo crespo. O volume varia mais que a textura.
+  hairMat.color.setHex(0x19161c);
+  hairMat.roughness = 1;
+  hairMat.vertexColors = true;
+  const afro = new THREE.SphereGeometry(1, 96, 56);
+  const vertices = afro.getAttribute("position");
+  const shades = new THREE.BufferAttribute(new Float32Array(vertices.count * 3), 3);
+  const curve = (v: number, power: number) => Math.sign(v) * Math.pow(Math.abs(v), power);
+  for (let i = 0; i < vertices.count; i++) {
+    const x = vertices.getX(i), y = vertices.getY(i), z = vertices.getZ(i);
+    const front = THREE.MathUtils.smoothstep(z, 0, 0.6);
+    const trim = THREE.MathUtils.smoothstep(y, -0.92, -0.18);
+    const u = curve(x, 0.77), v = curve(z, 0.77);
+    const contour = 0.6 * Math.sin(u * 5 + v * 3) + 0.4 * Math.cos(v * 9 - u * 7 + y * 5);
+    const fuzz = Math.sin(97 * u + 73 * y + 53 * v) * Math.cos(47 * u - 61 * v + 32 * y);
+    const width = 1 + trim * (0.03 * contour + 0.016 * fuzz);
+    const height = y < 0 ? 0.27 + curve(y, 0.48) * (0.21 - front * 0.145) : 0.27 + y * 0.26;
+    vertices.setXYZ(i, u * 0.394 * width, height + (0.019 * contour + 0.007 * fuzz) * trim, v * 0.36 * width - 0.026);
+    const shade = 0.96 + fuzz * 0.22;
+    shades.setXYZ(i, shade, shade, shade);
+  }
+  afro.setAttribute("color", shades);
   afro.computeVertexNormals();
   const hair = new THREE.Mesh(afro, hairMat);
   hair.castShadow = true;

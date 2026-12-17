@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { ViewTransition, type ComponentType, type RefAttributes } from "react";
 import { ArrowUpRight } from "lucide-react";
@@ -17,6 +18,7 @@ interface SectionTileProps {
   description?: string;
   icon: AnimatedIcon;
   featured?: boolean;
+  cover?: string;
   className?: string;
 }
 
@@ -31,6 +33,7 @@ export function SectionTile({
   description,
   icon: Icon,
   featured,
+  cover,
   className,
 }: SectionTileProps) {
   const icon = useAnimatedIcon<AnimatedIconHandle>();
@@ -42,15 +45,22 @@ export function SectionTile({
       {...icon.handlers}
       className={cn(
         "group relative flex h-full min-h-36 flex-col justify-between gap-6 overflow-hidden rounded-xl border bg-card p-5 outline-none transition-[border-color,background-color] duration-150 ease-out hover:border-foreground/20 hover:bg-accent/35 focus-visible:ring-2 focus-visible:ring-ring sm:p-6",
+        cover && "isolate bg-[#091328] text-white hover:bg-[#091328]",
         className
       )}
     >
+      {cover && (
+        <div className="absolute inset-y-0 right-0 -z-10 w-[78%] max-w-xl">
+          <Image src={cover} alt="" fill sizes="(max-width: 768px) 78vw, 576px" className="object-cover object-[70%_35%]" />
+          <div className="absolute inset-0 bg-[linear-gradient(90deg,#091328,transparent_56%),linear-gradient(0deg,#091328df,transparent_55%)]" />
+        </div>
+      )}
       <div className="flex items-start justify-between gap-4">
         <Icon
           ref={icon.ref}
           size={featured ? 28 : 22}
           aria-hidden
-          className="text-primary"
+          className={cover ? "text-amber-400" : "text-primary"}
         />
         <ArrowUpRight
           aria-hidden
@@ -69,7 +79,7 @@ export function SectionTile({
           </h2>
         </ViewTransition>
         {description && (
-          <p className="max-w-xs text-sm text-muted-foreground">{description}</p>
+          <p className={cn("max-w-xs text-sm text-muted-foreground", cover && "text-slate-100")}>{description}</p>
         )}
       </div>
     </Link>

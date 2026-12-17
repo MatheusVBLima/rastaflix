@@ -43,14 +43,11 @@ import { IlhaDoAvoEngine } from "@/lib/games/ilha-do-avo/engine";
 import {
   DIFFICULTIES,
   DIFFICULTY_LIST,
-  ENEMY_ARCHETYPES,
   MAP_DEFINITIONS,
   MAP_LIST,
-  WEAPON_LIST,
 } from "@/lib/games/ilha-do-avo/content";
 import { challengeSeed, challengeWeekOf } from "@/lib/games/ilha-do-avo/challenge";
-import { PATTERNS } from "@/lib/games/ilha-do-avo/bossPatterns";
-import { FIELD_GUIDE, OVELHERA, RUN_STORY, STAGE_STORY, stageIntro, type StageIntro } from "@/lib/games/ilha-do-avo/lore";
+import { OVELHERA, RUN_STORY, STAGE_STORY, stageIntro, type StageIntro } from "@/lib/games/ilha-do-avo/lore";
 import { HEROES, restoreHero, TALENTS, type Hero, type Talent } from "@/lib/games/ilha-do-avo/progression";
 import { DEFAULT_SKIN_ID, skinById } from "@/lib/games/ilha-do-avo/collection";
 import { useGameCareer } from "./useGameCareer";
@@ -80,14 +77,12 @@ import {
 import type { GameScoreActionResponse } from "@/lib/types";
 import { queryKeys } from "@/lib/query-keys";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { AudioSettings } from "./AudioSettings";
 import { SkillArt } from "./SkillArt";
 import { SkillChoices, SkillPaths } from "./SkillChoices";
 import { VirtualJoystick } from "./VirtualJoystick";
-import { GameLeaderboard } from "./GameLeaderboard";
-import { PlayerCareer } from "./PlayerCareer";
+import { GameGuide } from "./GameGuide";
 import { RunSetup } from "./RunSetup";
 import { RunAnalysis } from "./RunAnalysis";
 
@@ -537,6 +532,14 @@ export function IlhaDoAvoGame() {
     engineRef.current?.selectMap(mapId);
   }, []);
 
+  const selectFromGuide = useCallback((id: MapId) => {
+    handleSelectMap(id);
+    stageRef.current?.scrollIntoView({
+      block: "center",
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "instant" : "smooth",
+    });
+  }, [handleSelectMap]);
+
   const closeSetup = (map?: MapId) => {
     setPreview(null);
     if (map) handleSelectMap(map);
@@ -646,7 +649,7 @@ export function IlhaDoAvoGame() {
   const promptAudio = hud?.phase === "title" && hud.needsAudioGesture && !hud.muted && hud.music > 0;
 
   return (
-    <div className="space-y-10">
+    <div className="space-y-4">
       {/* Arena 3D + HUD */}
       <div
         ref={stageRef}
@@ -1669,116 +1672,15 @@ export function IlhaDoAvoGame() {
         )}
       </div>
 
-      {/* Roteiro das 5 Cidades / Fases */}
-      <section className="space-y-4">
-        <div className="flex items-center gap-2">
-          <MapPin className="size-4 text-primary" aria-hidden />
-          <h2 className="font-display text-xl font-semibold">Rota das 5 fases</h2>
-        </div>
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-          {MAP_LIST.map((map) => (
-            <button
-              key={map.id}
-              type="button"
-              disabled={hud?.phase !== "title"}
-              onClick={() => {
-                handleSelectMap(map.id);
-                stageRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-              }}
-              className={cn(
-                "flex flex-col justify-between gap-3 rounded-xl border bg-card p-4 text-left transition-colors hover:border-primary/60",
-                (hud?.mapId ?? selectedMap) === map.id && "border-primary"
-              )}
-            >
-              <div className="space-y-1.5">
-                <div className="flex items-center justify-between gap-2">
-                  <Badge variant={map.isFinalStage ? "destructive" : "secondary"} className="text-[10px]">
-                    {map.isFinalStage ? "Chefe final" : `Fase ${map.order}`}
-                  </Badge>
-                  <span className="text-[11px] text-muted-foreground">{map.stateLabel}</span>
-                </div>
-                <h3 className="font-display text-base font-semibold">{map.name}</h3>
-                <p className="text-xs leading-relaxed text-muted-foreground">
-                  {map.landmarks.slice(0, 3).join(", ")}
-                </p>
-              </div>
-              <span className="text-[11px] leading-relaxed font-medium text-muted-foreground">
-                Chefe: <strong className="text-foreground">{map.bossDisplayName}</strong>
-                <span className="mt-0.5 block">
-                  {FIELD_GUIDE[map.bossArchetypeId]}
-                </span>
-                <span className="mt-1 block">{STAGE_STORY[map.id].dash} · {STAGE_STORY[map.id].burst}</span>
-                <span className="block">{PATTERNS[map.id].hint}</span>
-                <span className="mt-1 block">
-                  {map.bossSignature.name}. {map.bossSignature.counter}
-                </span>
-              </span>
-            </button>
-          ))}
-        </div>
-      </section>
-
-      {/* Guia rápido das Armas e Inimigos */}
-      <div className="grid gap-6 lg:grid-cols-2">
-        <section className="space-y-3 rounded-xl border bg-card p-5">
-          <div className="flex items-center gap-2">
-            <Swords className="size-4 text-primary" aria-hidden />
-            <h2 className="font-display text-lg font-semibold">Arsenal do Ovelhera</h2>
-          </div>
-          <ul className="grid gap-2.5 sm:grid-cols-2">
-            {WEAPON_LIST.map((w) => (
-              <li key={w.id} className="rounded-lg border bg-muted/30 p-3">
-                <div className="flex items-center gap-2">
-                  <SkillArt id={w.id} className="size-7 shrink-0" />
-                  <span className="text-sm font-semibold">{w.name}</span>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">{w.tagline}</p>
-              </li>
-            ))}
-          </ul>
-        </section>
-
-        <section className="space-y-3 rounded-xl border bg-card p-5">
-          <div className="flex items-center gap-2">
-            <ShieldAlert className="size-4 text-primary" aria-hidden />
-            <h2 className="font-display text-lg font-semibold">Inimigos da horda</h2>
-          </div>
-          <ul className="grid gap-2.5 sm:grid-cols-2">
-            {Object.values(ENEMY_ARCHETYPES).filter((enemy) => !enemy.isBoss).map((enemy) => (
-              <li
-                key={enemy.id}
-                className="rounded-lg border bg-muted/30 p-3"
-              >
-                <div className="flex items-center justify-between gap-2">
-                  <span className="inline-flex items-center gap-1.5 text-sm font-semibold">
-                    {enemy.name}
-                  </span>
-                  <Badge variant="secondary" className="text-[10px]">
-                    {
-                      {
-                        chaser: "Perseguidor",
-                        bruiser: "Brigão",
-                        tank: "Tanque",
-                        skirmisher: "Atirador",
-                        support: "Apoio",
-                        boss: "Chefe",
-                      }[enemy.role]
-                    }
-                  </Badge>
-                </div>
-                <p className="mt-1 text-xs text-muted-foreground">
-                  {FIELD_GUIDE[enemy.id]}
-                </p>
-              </li>
-            ))}
-          </ul>
-        </section>
-      </div>
-
-      {/* Ranking Global */}
-      <PlayerCareer userId={userId} isLoaded={isLoaded} skinId={skinId} onSelectSkin={selectSkin} />
-
-      <GameLeaderboard currentUserId={user?.id} />
+      <GameGuide
+        currentMap={activeMapDef.id}
+        canSelect={hud?.phase === "title" && !preview && !audioOpen && !confirmSave}
+        onSelectMap={selectFromGuide}
+        userId={userId}
+        isLoaded={isLoaded}
+        skinId={skinId}
+        onSelectSkin={selectSkin}
+      />
     </div>
   );
 }

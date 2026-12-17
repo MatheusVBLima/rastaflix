@@ -60,7 +60,7 @@ const contaAquela: NavItem[] = [
 ];
 
 const universoOvelhera: NavItem[] = [
-  { title: "Jogos", href: "/jogos", description: "Ovelhera Survivors e outros jogos", icon: Gamepad2Icon },
+  { title: "Jogos", href: "/jogos", description: "Ovelheira Survivors e outros jogos", icon: Gamepad2Icon },
   { title: "Rasta Awards", href: "/rasta-awards", description: "Votação anual", icon: SparklesIcon },
   { title: "Ovelhera DLE", href: "/ovelhera-dle", description: "Adivinhe pelos emojis", icon: SmileIcon },
   { title: "Inimigos", href: "/inimigos", description: "O mural da vingança", icon: HandFistIcon },

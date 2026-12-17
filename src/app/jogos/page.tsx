@@ -1,9 +1,9 @@
+import Image from "next/image";
+import { GAME_COVER, GAME_TITLE } from "@/lib/games/ilha-do-avo/presentation";
 import Link from "next/link";
-import { ArrowRight, LayoutGrid, Smile, Trophy } from "lucide-react";
+import { ArrowRight, LayoutGrid, Map, Play, Smile, Trophy } from "lucide-react";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageTransition } from "@/components/layout/PageTransition";
-import { Badge } from "@/components/ui/badge";
-import { Button } from "@/components/ui/button";
 import { pageMetadata } from "@/lib/site-metadata";
 
 export const metadata = pageMetadata(
@@ -15,46 +15,53 @@ export const metadata = pageMetadata(
 export default function JogosPage() {
   return (
     <PageTransition name="route-jogos">
-      <div className="container mx-auto space-y-10 px-4 py-10 md:px-6">
+      <div className="container mx-auto space-y-7 px-4 py-7 md:px-6">
         <PageHeader
           slug="jogos"
           title="Jogos"
           description="Jogos do Universo Ovelhera para jogar direto no navegador."
         />
 
-        {/* Destaque principal */}
-        <section className="rounded-2xl border bg-card p-6 sm:p-8">
-          <div className="flex flex-col justify-between gap-6 lg:flex-row lg:items-end">
-            <div className="max-w-xl space-y-4">
-              <div className="flex flex-wrap items-center gap-2">
-                <Badge variant="secondary">5 mapas</Badge>
-                <Badge variant="outline" className="gap-1">
-                  <Trophy className="size-3" aria-hidden />
-                  Ranking global
-                </Badge>
-              </div>
-
-              <div className="space-y-2">
-                <h2 className="font-display text-3xl font-semibold tracking-tight sm:text-4xl">
-                  Ovelhera Survivors
-                </h2>
-                <p className="text-sm leading-relaxed text-muted-foreground sm:text-base">
-                  Comece na Ilha do Avô Romeno, passe por Coronel Fabriciano, Rio de Janeiro e
-                  Curitiba até enfrentar a Morango na fase final em São Luís.
-                </p>
-              </div>
-            </div>
-
-            <div className="shrink-0">
-              <Button asChild size="lg" className="h-11 px-6 font-medium">
-                <Link href="/jogos/ilha-do-avo-romeno">
-                  Jogar agora
-                  <ArrowRight className="ml-2 size-4" aria-hidden />
-                </Link>
-              </Button>
-            </div>
+        <Link
+          href="/jogos/ilha-do-avo-romeno"
+          aria-label={`Jogar ${GAME_TITLE}`}
+          className="group @container relative isolate block overflow-hidden rounded-2xl border border-white/15 bg-[#091328] text-white focus-visible:ring-2 focus-visible:ring-primary"
+        >
+          <div className="relative aspect-video overflow-hidden sm:absolute sm:inset-y-0 sm:right-0 sm:w-[77%] sm:aspect-auto">
+            <Image
+              src={GAME_COVER}
+              alt=""
+              fill
+              preload
+              unoptimized
+              className="object-cover object-right-top motion-safe:transition-transform motion-safe:duration-500 motion-safe:group-hover:scale-[1.02]"
+            />
+            <div className="absolute inset-0 bg-[linear-gradient(0deg,#091328,transparent_32%)] sm:bg-[linear-gradient(90deg,#091328_1%,#091328e8_15%,#09132855_30%,transparent_45%)]" />
           </div>
-        </section>
+          <div className="relative -mt-7 flex flex-col items-start justify-center gap-5 px-6 pb-7 sm:mt-0 sm:min-h-[42cqw] sm:gap-[2.2cqw] sm:p-[4cqw]">
+            <h2
+              className="-rotate-3 -skew-x-6 text-[10.8cqw] leading-[0.97] font-black tracking-[-0.05em] uppercase sm:text-[4.7cqw]"
+              style={{ fontFamily: "var(--font-unbounded), sans-serif", textShadow: "0 0.07em #657993, 0 0.14em #030817, 0 0.17em 0.3em #030817" }}
+            >
+              Ovelheira{" "}
+              <span className="block text-[#ffdc38]" style={{ textShadow: "0 0.07em #e87011, 0 0.14em #030817, 0 0.17em 0.3em #030817" }}>
+                Survivors
+              </span>
+            </h2>
+            <div className="space-y-3 sm:max-w-[35cqw]">
+              <p className="text-sm leading-relaxed font-medium text-balance text-slate-100 lg:text-base">
+                Abra caminho entre os haters e enfrente a Morango em São Luís.
+              </p>
+              <div className="flex items-center gap-2 text-xs font-semibold text-amber-300 lg:text-sm">
+                <Map className="size-4" aria-hidden /> 5 fases
+                <Trophy className="ml-3 size-4" aria-hidden /> Ranking global
+              </div>
+            </div>
+            <span className="inline-flex h-12 items-center gap-2 rounded-lg bg-amber-400 px-6 font-bold text-black shadow-[0_4px_0_#be5905] transition-colors group-hover:bg-amber-300">
+              <Play className="size-4 fill-current" aria-hidden /> Jogar agora
+            </span>
+          </div>
+        </Link>
 
         {/* Outros jogos da plataforma */}
         <section className="space-y-4">

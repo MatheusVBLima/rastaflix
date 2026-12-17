@@ -391,10 +391,10 @@ export function AdminDashboard({ data }: { data: AdminDashboardData }) {
         </ChartContainer>
       </Tile>
 
-      {/* Equilíbrio do Ovelhera Survivors */}
+      {/* Equilíbrio do Ovelheira Survivors */}
       <Tile
         className="sm:col-span-2 lg:col-span-4"
-        title="Equilíbrio do Ovelhera Survivors"
+        title="Equilíbrio do Ovelheira Survivors"
         description={`${games.balance.campaignRuns} campanhas oficiais · ${Math.round(games.balance.campaignWinRate * 100)}% de vitória · treino e desafio semanal ficam fora`}
       >
         {games.balance.campaignRuns === 0 ? (
