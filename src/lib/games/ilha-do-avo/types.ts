@@ -17,13 +17,21 @@ export type WeaponId =
   | "engrossar_voz"
   | "professor_maconha"
   | "chuva_tempero"
-  | "esculacho";
+  | "esculacho"
+  | "cadeira"
+  | "bilu"
+  | "raid"
+  | "muro";
 
 export type PassiveId =
   | "velocidade_rasta"
   | "estoque_redbull"
   | "ima_xp"
-  | "hype_live";
+  | "hype_live"
+  | "capacete"
+  | "conhecimento"
+  | "plateia"
+  | "corte";
 
 export type EnemyArchetypeId =
   | "evostt"
@@ -218,6 +226,8 @@ export interface RunLoadout {
 }
 
 export interface RunStats {
+  readonly hero?: import("./progression").Hero;
+  readonly talent?: import("./progression").Talent;
   /** Dano causado por habilidade (id da arma, ou "fechar_live"), maior primeiro */
   readonly damageDealt: { id: string; amount: number }[];
   /** Dano recebido por origem (nome do inimigo ou do golpe), maior primeiro */
@@ -270,7 +280,27 @@ export interface RunSummary {
 /** Incrementar quando o formato do salvamento mudar; saves antigos são descartados. */
 export const SAVE_VERSION = 1;
 
+export interface BossProgress {
+  bossState: "chase" | "telegraph_dash" | "dash" | "casting" | "telegraph_burst" | "telegraph_special" | "recovery";
+  bossStateTimer: number;
+  dashDirX: number;
+  dashDirZ: number;
+  bossMoveToggle: boolean;
+  sequenceStep?: number;
+  attackCount: number;
+  specialKind: BossSpecialKind | null;
+  specialIndex: number;
+  overclockTimer: number;
+  overclockShot: number;
+}
+
 export interface SavedEnemy {
+  readonly entityId?: number;
+  readonly boss?: BossProgress;
+  readonly vx?: number;
+  readonly vz?: number;
+  readonly slowTimer?: number;
+  readonly slowFactor?: number;
   readonly archetypeId: EnemyArchetypeId;
   readonly isBoss: boolean;
   readonly isFinalBoss: boolean;
@@ -299,12 +329,39 @@ export interface SavedPickup {
   readonly landmark?: string;
 }
 
-/**
- * Partida em andamento, salva localmente. Guarda o que define o progresso
- * (herói, build, relógio, sorteios, inimigos, baús, portal). Projéteis, áreas
- * de perigo e efeitos visuais são transitórios e recomeçam vazios na retomada.
- */
+export interface CombatSnapshot {
+  nextId: number;
+  invuln: number;
+  idle: number;
+  hits: number;
+  chilled: number;
+  echo: number;
+  combo: number;
+  comboTime: number;
+  said: string[];
+  objective?: { label: string; x: number; z: number; radius: number; held: number; timeLeft: number };
+  shots: {
+    kind: "pedra" | "esculacho" | "engrossar_voz"; x: number; y: number; z: number;
+    vx: number; vz: number; damage: number; radius: number; knockback: number; life: number;
+    pierceLeft: number; bouncesLeft: number; hitIds: number[]; targetEnemyId: number | null; speed: number;
+  }[];
+  bolts: {
+    x: number; z: number; vx: number; vz: number; damage: number; radius: number; life: number;
+    sourceName: string; color: number; art?: EnemyArchetypeId;
+  }[];
+  clouds: {
+    kind: "professor_maconha"; followsPlayer: boolean; x: number; z: number;
+    radius: number; damagePerTick: number; slowFactor: number; tickTimer: number; life: number; maxLife: number;
+  }[];
+  meteors: { x: number; z: number; radius: number; damage: number; delay: number; elapsed: number }[];
+  dangers: {
+    x: number; z: number; radius: number; damage: number; source: string; duration: number; time: number; ice: boolean;
+  }[];
+}
+
+/** Campos opcionais preservam os saves anteriores à retomada de combate. */
 export interface SavedRun {
+  readonly combat?: CombatSnapshot;
   readonly version: number;
   readonly rulesVersion: number;
   readonly savedAt: number;
@@ -367,6 +424,7 @@ export interface SavedRun {
 }
 
 export interface HudSnapshot {
+  readonly bossRush: boolean;
   readonly phase: GamePhase;
   readonly mapId: MapId;
   readonly mapName: string;

@@ -39,6 +39,7 @@ interface AchievementRule {
   name: string;
   description: string;
   goal: number;
+  secret?: boolean;
   progress(runs: AchievementRun[]): number;
 }
 
@@ -119,6 +120,24 @@ const RULES: AchievementRule[] = [
       Math.max(0, ...runs.filter((run) => run.mode === "endless").map((run) => run.bosses_defeated)),
   },
   {
+    id: "cantinho",
+    name: "Devolvi a cadeira",
+    description: "Derrote a Morango na campanha com o Giro da Cadeira.",
+    secret: true,
+    goal: 1,
+    progress: (runs) => any(runs, (run) => wonCampaign(run) &&
+      !!run.loadout?.weapons.some((w) => w.id === "cadeira" && w.evolved)),
+  },
+  {
+    id: "frequencia",
+    name: "Frequência do Bilu",
+    description: "Combine Sinal do Bilu e Professor Maconha. Os raios dão críticos nos alvos lentos.",
+    secret: true,
+    goal: 1,
+    progress: (runs) => any(runs, (run) =>
+      ["bilu", "professor_maconha"].every((id) => run.loadout?.weapons.some((w) => w.id === id))),
+  },
+  {
     id: "veterano",
     name: "Veterano das hordas",
     description: "Jogue 25 partidas.",
@@ -134,8 +153,8 @@ export function computeAchievements(allRuns: AchievementRun[]): AchievementStatu
     const progress = Math.min(rule.goal, rule.progress(runs));
     return {
       id: rule.id,
-      name: rule.name,
-      description: rule.description,
+      name: rule.secret && progress < rule.goal ? "Conquista secreta" : rule.name,
+      description: rule.secret && progress < rule.goal ? "Descubra uma combinação da história." : rule.description,
       unlocked: progress >= rule.goal,
       progress,
       goal: rule.goal,

@@ -1,0 +1,67 @@
+import { MAP_IDS, type WeaponId } from "./types";
+
+export const HERO_IDS = ["ovelhera", "evostt", "surskity"] as const;
+export type Hero = typeof HERO_IDS[number];
+export const HEROES = {
+  ovelhera: { name: "Ovelhera", stage: 0, weapon: null, detail: "Escolha sua arma inicial entre as que já descobriu." },
+  evostt: { name: "Evostt", stage: 1, weapon: "bilu", detail: "Sinal do Bilu · +12% de dano contra chefes, −5% contra a horda." },
+  surskity: { name: "Surskity", stage: 4, weapon: "raid", detail: "Raid do Chat · recarga 12% menor com combo de 10, 4% maior fora dele." },
+} as const satisfies Record<Hero, { name: string; stage: number; weapon: WeaponId | null; detail: string }>;
+
+export const TALENT_IDS = ["neutro", "sorte", "filtro", "corrida", "coleta", "risco"] as const;
+export type Talent = typeof TALENT_IDS[number];
+export const TALENTS = {
+  neutro: { name: "Sem talento", stage: 0, detail: "Regras clássicas." },
+  sorte: { name: "Segunda chance", stage: 1, detail: "+1 sorteio, −1 banimento." },
+  filtro: { name: "Moderação", stage: 1, detail: "+1 banimento, −1 sorteio." },
+  corrida: { name: "Pé na estrada", stage: 3, detail: "+8% de velocidade, −15% de alcance de coleta." },
+  coleta: { name: "Colecionador", stage: 3, detail: "+20% de alcance de coleta, −6% de velocidade." },
+  risco: { name: "Tudo pela live", stage: 5, detail: "+8% de dano causado, +12% de dano recebido." },
+} as const;
+
+type History = {
+  created_at?: string; challenge_week?: string | null;
+  verified?: boolean; run_id?: string | null; mode?: string | null; outcome?: string | null;
+  start_map?: string | null; reached_map?: string | null; bosses_defeated: number;
+};
+
+export function stageHistory(history: History[]) {
+  const rows = MAP_IDS.map((id) => ({ id, visits: 0, victories: 0, defeats: 0, abandoned: 0 }));
+  for (const run of history) {
+    if (run.verified === false || run.mode === "endless") continue;
+    const start = MAP_IDS.findIndex((id) => id === run.start_map);
+    const end = MAP_IDS.findIndex((id) => id === run.reached_map);
+    if (start < 0 || end < start) continue;
+    for (let i = start; i <= end; i++) {
+      const row = rows[i]!;
+      row.visits++;
+      if (i - start < run.bosses_defeated) row.victories++;
+      else if (i === end && run.outcome === "defeat") row.defeats++;
+      else if (i === end && run.outcome === "abandoned") row.abandoned++;
+    }
+  }
+  return rows;
+}
+
+export function careerProgress(history: History[]) {
+  const stages = stageHistory(history);
+  let path = 0;
+  while (stages[path]?.victories) path++;
+  const medals = new Set<string>();
+  for (const run of history) {
+    if (run.created_at && run.verified !== false && run.mode === "campaign" && !run.challenge_week &&
+        run.outcome === "victory" && run.start_map === MAP_IDS[0]) medals.add(run.created_at.slice(0, 7));
+  }
+  return {
+    medals: [...medals].sort().reverse(),
+    stages,
+    heroes: HERO_IDS.filter((id) => !HEROES[id].stage || stages[HEROES[id].stage - 1]?.victories),
+    talents: TALENT_IDS.filter((id) => TALENTS[id].stage <= path),
+  };
+}
+
+/** Campanha e continuação gravam contadores acumulados. Use só a versão mais avançada. */
+export function distinctAdventures<T extends History>(history: T[]): T[] {
+  const ids = new Set(history.filter((r) => r.mode === "endless" && r.verified !== false).map((r) => r.run_id));
+  return history.filter((r) => r.verified !== false && (r.mode === "endless" || !r.run_id || !ids.has(r.run_id)));
+}

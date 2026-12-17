@@ -2,6 +2,45 @@ import type { PassiveId, WeaponId } from "@/lib/games/ilha-do-avo/types";
 
 // Figurinhas do arsenal, com a mesma silhueta nas cartas, na pausa e no HUD.
 const illustrations = {
+  cadeira: <g transform="rotate(-15 48 48)">
+    <path fill="#dc793d" d="M19 11h50v46H19zm3 48h10v25H22zm43 0h10v25H65z"/>
+    <path fill="#ffbe69" d="M15 48h65v16H15zm14-26h30v14H29z"/>
+  </g>,
+  bilu: <>
+    <path fill="#63edbd" d="M13 39C13-3 83-3 83 39c0 17-24 48-35 48S13 56 13 39Z"/>
+    <path fill="#171c43" d="M23 34q16 2 18 20-17 0-18-20Zm50 0Q57 36 55 54q17 0 18-20Z"/>
+    <path d="M43 68h10"/>
+  </>,
+  raid: <>
+    <path fill="#ed60ae" d="M9 15h78v52H52L29 85V67H9z"/>
+    <path fill="#fff2cb" d="m47 21 7 12 15 2-11 11 2 13-13-6-12 6 2-13-10-11 14-2z"/>
+  </>,
+  muro: <>
+    <path fill="#8794ff" d="M7 18h82v60H7z"/>
+    <path fill="#b9cfff" d="M7 38h82v20H7z"/>
+    <path d="M32 18v20m32-20v20M48 38v20M32 58v20m32-20v20"/>
+  </>,
+  capacete: <>
+    <path fill="#ffa61b" d="M15 62v-9a33 33 0 0 1 66 0v9z"/>
+    <path fill="#ffe576" d="M40 45V15h16v30M8 59h80v14H8Z"/>
+    <path stroke="#fff" d="m27 44 4-8"/>
+  </>,
+  conhecimento: <>
+    <path fill="#4cb8ae" d="M8 23h80v56H8z"/>
+    <path fill="#fff2cb" d="M12 15q23-3 36 9 12-12 36-9v53q-23-3-36 6-13-9-36-6z"/>
+    <path d="M48 24v49M23 33l13 3M23 46l13 3m22-13 14-3M58 49l14-3"/>
+  </>,
+  plateia: <>
+    {[23,73,48].map((x) => <g key={x} fill={x === 48 ? "#ffdf82" : "#f472b6"} transform={x === 48 ? "translate(0 9)" : undefined}>
+      <rect x={x-16} y="46" width="32" height="28" rx="10"/>
+      <circle cx={x} cy="32" r="15"/>
+    </g>)}
+  </>,
+  corte: <>
+    <path fill="#9580ec" d="M11 37h74v44H11z"/>
+    <path fill="#fcf6ff" d="m9 22 72-13 3 17-72 13zm29 22 24 14-24 15Z"/>
+    <path d="m24 20 11 13m10-17 11 13M65 13l10 13"/>
+  </>,
   pedra: <>
     <path fill="#ff823e" d="M75 48 95 6 51 21 57 10 26 30 30 44 63 74 83 49Z" />
     <path fill="#ffdc60" stroke="none" d="m48 30 33-13-21 35z" />
@@ -54,8 +93,10 @@ const illustrations = {
   estoque_redbull: <>
     <g transform="rotate(18 48 48)">
       <rect fill="#2c64e1" x="27" y="12" width="42" height="73" rx="8" />
-      <path fill="#c8d9f6" d="M25 10h46v9H25zm0 68h46v9H25zM29 24h15v29H29zm23 24h15v29H52z" strokeWidth="3" />
-      <path fill="#ffdf58" d="m50 26-18 28h12l-3 17 21-30H50z" strokeWidth="3" />
+      <path fill="#c8d9f6" d="M25 10h46v9H25zm0 68h46v9H25z" strokeWidth="3" />
+      <path fill="#ec2540" d="M29 28h38v20H29z" stroke="none" />
+      <text x="48" y="44" textAnchor="middle" fontSize="16" fontWeight="900" fontStyle="italic" fill="#fff8e8" stroke="none">RED</text>
+      <text x="48" y="64" textAnchor="middle" fontSize="16" fontWeight="900" fontStyle="italic" fill="#ffdf58" stroke="none">BOY</text>
     </g>
   </>,
   ima_xp: <>

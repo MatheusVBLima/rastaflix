@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { HERO_IDS, TALENT_IDS } from "@/lib/games/ilha-do-avo/progression";
 import { DIFFICULTY_IDS, MAP_IDS } from "@/lib/games/ilha-do-avo/types";
 import { CHALLENGE_WEEK_PATTERN } from "@/lib/games/ilha-do-avo/challenge";
 
@@ -457,6 +458,8 @@ export interface GameScoreEntry {
   defeated_by?: string | null;
   loadout?: GameRunLoadout | null;
   stats?: {
+    hero?: typeof HERO_IDS[number];
+    talent?: typeof TALENT_IDS[number];
     damageDealt: { id: string; amount: number }[];
     damageTaken: { source: string; amount: number }[];
     chestsOpened?: number;
@@ -478,6 +481,7 @@ export interface GameRunLoadout {
 
 /** Estatísticas pessoais do jogador em um jogo ("Minha carreira"). */
 export interface GameCareer {
+  progress: ReturnType<typeof import("@/lib/games/ilha-do-avo/progression").careerProgress>;
   totals: {
     runs: number;
     campaignVictories: number;
@@ -501,6 +505,7 @@ export interface GameCareer {
     bestiary: import("@/lib/games/ilha-do-avo/collection").BestiaryEntry[];
     /** Missões de hoje (dia em UTC) */
     missions: import("@/lib/games/ilha-do-avo/missions").MissionStatus[];
+    weekly: ReturnType<typeof import("@/lib/games/ilha-do-avo/missions").weeklyMissions>;
   };
   achievements: {
     id: string;
@@ -566,6 +571,8 @@ export const SubmitGameScoreSchema = z.object({
       .max(12),
   }),
   stats: z.object({
+    hero: z.enum(HERO_IDS).optional(),
+    talent: z.enum(TALENT_IDS).optional(),
     damageDealt: z
       .array(z.object({ id: z.string().max(40), amount: z.number().int().min(0).max(2_000_000_000) }))
       .max(12),

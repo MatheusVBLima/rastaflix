@@ -86,8 +86,27 @@ export function skinById(id: string | null | undefined): SkinDefinition {
   return SKINS.find((skin) => skin.id === id) ?? SKINS[0]!;
 }
 
-/** Uma moeda a cada mil pontos. */
-const POINTS_PER_COIN = 1000;
+// O saldo e os preços existentes continuam na unidade menor (1 Sushi).
+export const POINTS_PER_SUSHI = 1000;
+export const SUSHI_PER_BRUTUS = 10;
+
+export function snackAmounts(balance: number) {
+  const brutus = Math.floor(balance / SUSHI_PER_BRUTUS);
+  const sushi = balance % SUSHI_PER_BRUTUS;
+  return { brutus, sushi };
+}
+
+export function formatSnacks(balance: number): string {
+  const { brutus, sushi } = snackAmounts(balance);
+  return [
+    brutus > 0 && `${brutus.toLocaleString("pt-BR")} Brutus`,
+    (sushi > 0 || !brutus) && `${sushi} ${sushi === 1 ? "Sushi" : "Sushis"}`,
+  ].filter(Boolean).join(" e ");
+}
+
+export function sushiForScore(points: number) {
+  return Math.floor(Math.max(0, points) / POINTS_PER_SUSHI);
+}
 
 /**
  * Moedas ganhas no histórico. A continuação no infinito repete os pontos da
@@ -102,7 +121,7 @@ export function coinsEarned(allRuns: CollectionRun[]): number {
   let coins = 0;
   for (const run of runs) {
     const base = run.mode === "endless" ? (campaignScore.get(run.run_id ?? "") ?? run.score) : 0;
-    coins += Math.floor(Math.max(0, run.score - base) / POINTS_PER_COIN);
+    coins += sushiForScore(run.score - base);
   }
   return coins;
 }

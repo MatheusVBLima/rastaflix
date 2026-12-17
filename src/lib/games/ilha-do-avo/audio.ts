@@ -13,7 +13,7 @@ export const SOUND_GROUPS = [
     { id: "player_hit", name: "Dano recebido" },
     { id: "combo", name: "Combo" },
     { id: "xp", name: "Cristal de XP" },
-    { id: "redbull", name: "Red Bull" },
+    { id: "redbull", name: "Red Boy" },
     { id: "powerup", name: "Bônus e melhorias" },
     { id: "levelup", name: "Subida de nível" },
     { id: "gameover", name: "Fim de partida" },
@@ -70,6 +70,7 @@ export class ProceduralAudio {
       }
       this.cues = cues;
     } catch { /* O jogo também funciona sem armazenamento local. */ }
+    if (new URLSearchParams(window.location.search).get("muted") === "1") this.muted = true;
   }
 
   private save() {
@@ -121,7 +122,7 @@ export class ProceduralAudio {
   }
 
   unlock(): void {
-    if (typeof window === "undefined") return;
+    if (typeof window === "undefined" || this.muted) return;
     if (!this.ctx) {
       const AudioCtx =
         window.AudioContext ||
@@ -203,6 +204,20 @@ export class ProceduralAudio {
       this.cueBuses.set(cue, bus);
     }
     switch (cue) {
+      case "cadeira":
+        this.playNoise(bus, 0.14, 0.12, 520 * jitter);
+        this.playTone(bus, 192, 69, 0.14, "triangle", 0.1);
+        break;
+      case "bilu":
+        this.playTone(bus, 520 * jitter, 1180, 0.19, "sine", 0.053);
+        break;
+      case "muro":
+        this.playTone(bus, 230 * jitter, 92, 0.24, "triangle", 0.104);
+        break;
+      case "raid":
+        this.playTone(bus, 392, 784, 0.15, "sine", 0.067);
+        this.playTone(bus, 493, 987, 0.17, "sine", 0.045);
+        break;
       case "pedra":
         this.playNoise(bus, 0.13, 0.13, 1280 * jitter);
         this.playTone(bus, 355 * jitter, 155, 0.11, "sine", 0.056);

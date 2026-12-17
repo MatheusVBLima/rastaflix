@@ -174,3 +174,32 @@ test("a arma inicial precisa estar na build", () => {
   const run = baseRun({ startWeapon: "surto" });
   assert.deepEqual(validateRunResult(run), []);
 });
+
+test("o tempo mínimo inclui o chefe antes do portal e os ciclos do infinito", () => {
+  assert.ok(validateRunResult(baseRun({ bossesDefeated: 1 })).includes("time_too_short"));
+  const endless = baseRun({ mode: "endless", reachedMap: "sao_luis", survivalSeconds: campaignSeconds + 100, bossesDefeated: 7 });
+  assert.ok(validateRunResult(endless).includes("time_too_short"));
+  assert.deepEqual(validateRunResult({ ...endless, bossesDefeated: 6 }), []);
+});
+
+test("recusa contadores impossíveis e IDs fora do catálogo", () => {
+  const stats = { chestsOpened: 12, flawlessBosses: 1, minibossesDefeated: 1, objectivesCompleted: 2 };
+  assert.ok(validateRunResult(baseRun({ stats })).includes("stats_invalid"));
+  const run = baseRun();
+  run.loadout.weapons[1]!.id = "constructor";
+  assert.ok(validateRunResult(run).includes("loadout_invalid"));
+});
+
+test("desafio semanal fixa o herói e o talento e rejeita dano de fora da build", () => {
+  const stats = { chestsOpened: 0, flawlessBosses: 0, minibossesDefeated: 0, objectivesCompleted: 0 };
+  const challengeWeek = "2026-W51";
+  const weekly = { challengeWeek, seed: challengeSeed(challengeWeek) };
+  assert.deepEqual(validateRunResult(baseRun({ ...weekly, stats })), []);
+  for (const option of [{ hero: "evostt" }, { talent: "risco" }]) {
+    assert.ok(validateRunResult(baseRun({ ...weekly, stats: { ...stats, ...option } })).includes("challenge_rules"));
+  }
+  for (const change of [{ objectivesCompleted: 1 }, { minibossesDefeated: 1 }, { damageDealt: [{ id: "muro", amount: 5 }] }]) {
+    assert.ok(validateRunResult(baseRun({ survivalSeconds: 8, stats: { ...stats, ...change } })).includes("stats_invalid"));
+  }
+  assert.deepEqual(validateRunResult(baseRun({ stats: { ...stats, damageDealt: [{ id: "fechar_live", amount: 3000 }] } })), []);
+});

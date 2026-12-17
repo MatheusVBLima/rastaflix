@@ -1,3 +1,5 @@
+import { challengeWeekOf } from "./challenge";
+
 /**
  * Missões diárias. As três missões do dia saem da data (UTC), iguais para todos.
  * Uma missão está cumprida quando alguma partida verificada daquele dia a satisfaz,
@@ -76,7 +78,8 @@ function hash(text: string): number {
 
 /** As missões de um dia: sempre as mesmas para a mesma data, sem repetição. */
 export function missionsOf(day: string): MissionRule[] {
-  const remaining = [...POOL];
+  // O conjunto anterior continua gerando exatamente as mesmas recompensas históricas.
+  const remaining = day < "2026-12-17" ? [...POOL] : [...POOL, ...EXTRA_DAILY];
   const picked: MissionRule[] = [];
   let seed = hash(`missoes:${day}`);
   while (picked.length < MISSIONS_PER_DAY && remaining.length > 0) {
@@ -112,4 +115,38 @@ export function missionCoins(allRuns: MissionRun[]): number {
     coins += missionStatus(runs, day).filter((mission) => mission.done).length * MISSION_REWARD;
   }
   return coins;
+}
+
+const EXTRA_DAILY: MissionRule[] = [
+  { id: "limpo", label: "Vença um chefe sem levar dano", check: (r) => !!r.stats?.flawlessBosses },
+  { id: "dupla", label: "Evolua duas armas na mesma partida", check: (r) => (r.loadout?.weapons.filter(w => w.evolved).length ?? 0) >= 2 },
+  { id: "tour", label: "Abra quatro baús e complete um objetivo", check: (r) =>
+    (r.stats?.chestsOpened ?? 0) >= 4 && !!r.stats?.objectivesCompleted },
+];
+
+export function weeklyMissions(history: MissionRun[], week = challengeWeekOf()) {
+  const runs = history.filter(r => eligible(r) && challengeWeekOf(new Date(r.created_at)) === week);
+  const goals = [
+    { label: "Abata 5.000 inimigos", goal: 5000, progress: runs.reduce((n, r) => n + r.kills, 0) },
+    { label: "Vença cinco chefes", goal: 5, progress: runs.reduce((n, r) => n + r.bosses_defeated, 0) },
+    { label: "Evolua três armas diferentes", goal: 3,
+      progress: new Set(runs.flatMap(r => (r.loadout?.weapons ?? []).filter(w => w.evolved).map(w => w.id))).size },
+  ];
+  return goals.map(g => ({ ...g, progress: Math.min(g.goal, g.progress), done: g.progress >= g.goal, reward: 50 }));
+}
+
+export function weeklyRewards(history: MissionRun[]) {
+  const weeks = new Map<string, MissionRun[]>();
+  for (const run of history) {
+    if (!eligible(run)) continue;
+    const week = challengeWeekOf(new Date(run.created_at));
+    if (week < "2026-W51") continue;
+    if (!weeks.has(week)) weeks.set(week, []);
+    weeks.get(week)!.push(run);
+  }
+  let reward = 0;
+  for (const [week, runs] of weeks) {
+    for (const goal of weeklyMissions(runs, week)) if (goal.done) reward += goal.reward;
+  }
+  return reward;
 }

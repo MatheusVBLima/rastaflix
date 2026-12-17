@@ -3,6 +3,10 @@ import assert from "node:assert/strict";
 import {
   coinsEarned,
   computeBestiary,
+  formatSnacks,
+  SKINS,
+  snackAmounts,
+  SUSHI_PER_BRUTUS,
   unlockedStartWeapons,
   type CollectionRun,
 } from "@/lib/games/ilha-do-avo/collection";
@@ -17,15 +21,29 @@ const run = (overrides: Partial<CollectionRun> = {}): CollectionRun => ({
   ...overrides,
 });
 
-test("uma moeda a cada mil pontos, só de partidas verificadas", () => {
+test("um Sushi a cada mil pontos, só de partidas verificadas", () => {
   assert.equal(coinsEarned([run({ score: 12_999 })]), 12);
   assert.equal(coinsEarned([run({ score: 50_000, verified: false })]), 0);
 });
 
-test("o infinito só rende moedas pelo que passou da campanha", () => {
+test("o infinito só rende lanches pelo que passou da campanha", () => {
   const campaign = run({ run_id: "x", outcome: "victory", score: 300_000 });
   const endless = run({ run_id: "x", mode: "endless", score: 345_500 });
   assert.equal(coinsEarned([campaign, endless]), 300 + 45);
+  assert.equal(formatSnacks(coinsEarned([campaign, endless])), "34 Brutus e 5 Sushis");
+});
+
+test("a conversão de Sushi em Brutus mantém o saldo e o valor dos visuais", () => {
+  assert.equal(formatSnacks(0), "0 Sushis");
+  assert.equal(formatSnacks(1), "1 Sushi");
+  assert.equal(formatSnacks(10), "1 Brutus");
+  assert.equal(formatSnacks(15), "1 Brutus e 5 Sushis");
+  assert.equal(formatSnacks(21), "2 Brutus e 1 Sushi");
+  for (const amount of [9, 10, 11, 12345, ...SKINS.map(skin => skin.cost)]) {
+    const { brutus, sushi } = snackAmounts(amount);
+    assert.equal(brutus * SUSHI_PER_BRUTUS + sushi, amount);
+    assert.ok(sushi >= 0 && sushi < SUSHI_PER_BRUTUS);
+  }
 });
 
 test("arma inicial libera ao descobrir a evolução", () => {

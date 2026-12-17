@@ -525,7 +525,7 @@
       "id": "estoque_redbull",
       "atual_nome": "Estoque de Red Bull",
       "atual_efeito": "+25 de vida máxima e regeneração por nível.",
-      "nome": "",
+      "nome": "Estoque de Red Boy",
       "frase_curta": "",
       "de_onde_vem_na_lore": ""
     },
@@ -567,7 +567,7 @@
       "id": "redbull",
       "atual_nome": "Red Bull gelado",
       "atual_efeito": "Cura e dá velocidade por alguns segundos. Cai de inimigos e também aparece espalhado pelo mapa.",
-      "nome": "",
+      "nome": "Red Boy gelado",
       "visual": "",
       "frase_ao_pegar": ""
     },

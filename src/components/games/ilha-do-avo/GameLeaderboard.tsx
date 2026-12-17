@@ -1,7 +1,8 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { getCommunityStats } from "@/actions/gameScoreActions";
+import { Fragment, useEffect, useState } from "react";
 import { Crown, Medal, Skull, Timer, TriangleAlert, Trophy } from "lucide-react";
 import { fetchGameLeaderboard } from "@/lib/queries";
 import { queryKeys } from "@/lib/query-keys";
@@ -280,6 +281,90 @@ function LeaderboardRow({
   );
 }
 
+type Friend = { id: string; name: string };
+
+function FriendBoard({ userId, entries, board, week, since, me }: {
+  userId: string;
+  entries: GameLeaderboardEntry[];
+  board: GameBoard;
+  week: string | null;
+  since: string | null;
+  me: GameLeaderboardEntry | null;
+}) {
+  const key = `ovelhera:friends:${userId}`;
+  const [open, setOpen] = useState(false);
+  const [friends, setFriends] = useState<Friend[]>([]);
+  const [temporary, setTemporary] = useState(false);
+  useEffect(() => {
+    try {
+      const stored = JSON.parse(localStorage.getItem(key) ?? "[]");
+      if (Array.isArray(stored)) setFriends(stored.filter(f =>
+        typeof f?.id === "string" && typeof f.name === "string" && f.id !== userId
+      ).slice(0, 8));
+    } catch { setTemporary(true); }
+  }, [key, userId]);
+
+  function update(next: Friend[]) {
+    setFriends(next);
+    try { localStorage.setItem(key, JSON.stringify(next)); }
+    catch { setTemporary(true); }
+  }
+
+  const outside = friends.filter(f => !entries.some(row => row.user_id === f.id)).map(f => f.id);
+  const { data, isError, isLoading, refetch } = useQuery({
+    queryKey: ["games", GAME_SLUG, "friends", userId, board, week, since, outside],
+    queryFn: () => Promise.all(outside.map(async id =>
+      (await fetchGameLeaderboard(GAME_SLUG, 0, board, id, week, since)).me
+    )),
+    enabled: open && outside.length > 0,
+    staleTime: 60_000,
+    retry: 1,
+  });
+  const available = entries.filter(e => e.user_id !== userId && !friends.some(f => f.id === e.user_id));
+  const rows = friends.map(f => entries.find(row => row.user_id === f.id) ?? data?.find(row => row?.user_id === f.id));
+  if (me) rows.push(me);
+  const ranked = rows.filter((r): r is GameLeaderboardEntry => !!r).sort((a, b) => a.rank - b.rank);
+
+  return (
+    <details className="rounded-lg border p-3 text-sm" onToggle={event => setOpen(event.currentTarget.open)}>
+      <summary className="cursor-pointer font-semibold">Ranking entre amigos · {friends.length}/8</summary>
+      <p className="my-2 text-xs text-muted-foreground">
+        Adicione jogadores do Top 15 em qualquer classificação. {temporary ? "Lista temporária nesta aba." : "Lista privada neste navegador."}
+      </p>
+      <select aria-label="Adicionar amigo" className="max-w-full rounded border bg-background p-2" value=""
+        disabled={!available.length || friends.length >= 8}
+        onChange={event => {
+          const row = available.find(entry => entry.user_id === event.target.value);
+          if (row) update([...friends, { id: row.user_id, name: row.player_name }]);
+        }}>
+        <option value="">Adicionar do ranking</option>
+        {available.map(row => <option key={row.user_id} value={row.user_id}>{row.player_name}</option>)}
+      </select>
+      <div className="mt-2 flex flex-wrap gap-2">
+        {friends.map(f => <button key={f.id} type="button" className="rounded-full bg-muted px-2 py-1 text-xs"
+          aria-label={`Remover ${f.name}`} onClick={() => update(friends.filter(item => item.id !== f.id))}>
+          {f.name} ×
+        </button>)}
+      </div>
+      {isError ? <Button variant="link" onClick={() => refetch()}>Falha ao carregar. Tentar novamente</Button> :
+        isLoading ? <p>Consultando posições…</p> :
+        friends.length > 0 && (
+          <ol className="mt-2 divide-y">
+            {ranked.map((row, index) => (
+              <li key={row.user_id} className="flex gap-2 py-2 tabular-nums">
+                <span>{index + 1}º</span>
+                <span className="flex-1 truncate">{row.user_id === userId ? "Você" : row.player_name}</span>
+                <span className="text-muted-foreground">{row.rank}º global</span>
+                <strong>{board === "speedrun" ? formatSurvivalTime(row.survival_seconds) : row.score.toLocaleString("pt-BR")}</strong>
+              </li>
+            ))}
+            {!ranked.length && <li>Ninguém do grupo pontuou nesta classificação.</li>}
+          </ol>
+        )}
+    </details>
+  );
+}
+
 export function GameLeaderboard({ currentUserId }: { currentUserId?: string | null }) {
   const [board, setBoard] = useState<GameBoard>("campaign");
   const boardInfo = BOARDS.find((b) => b.id === board)!;
@@ -287,7 +372,13 @@ export function GameLeaderboard({ currentUserId }: { currentUserId?: string | nu
   const [period, setPeriod] = useState<"all" | "month">("all");
   // O desafio semanal já tem o próprio período
   const since = period === "month" && board !== "weekly" ? monthStartIso() : null;
-  const boardKey = since ? `${board}:month` : board;
+  const boardKey = since || week ? `${board}:${since ?? week}` : board;
+  const { data: community } = useQuery({
+    queryKey: ["games", GAME_SLUG, "community"],
+    queryFn: () => getCommunityStats(),
+    staleTime: 300_000,
+    retry: 1,
+  });
   const [compareId, setCompareId] = useState<string | null>(null);
 
   const { data, isLoading, isError, refetch, isFetching } = useQuery({
@@ -370,6 +461,16 @@ export function GameLeaderboard({ currentUserId }: { currentUserId?: string | nu
           </div>
         )}
       </div>
+
+      {community && (
+        <p className="text-sm text-muted-foreground">
+          {community.total.toLocaleString("pt-BR")} campanhas oficiais registradas · {community.victories.toLocaleString("pt-BR")} vitórias no total
+          {data && ` · ${data.totalPlayers.toLocaleString("pt-BR")} jogadores nesta classificação`}
+        </p>
+      )}
+      {since && board === "campaign" && <p className="text-xs">Vença a campanha neste mês para ganhar a medalha da temporada.</p>}
+      {currentUserId && <FriendBoard key={currentUserId} userId={currentUserId} entries={entries}
+        board={board} week={week} since={since} me={me} />}
 
       <div className="overflow-hidden rounded-xl border bg-card">
         {isLoading ? (

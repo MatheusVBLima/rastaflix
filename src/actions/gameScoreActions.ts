@@ -3,17 +3,22 @@
 import { revalidatePath } from "next/cache";
 import { auth, clerkClient } from "@clerk/nextjs/server";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
-import { MAP_IDS } from "@/lib/games/ilha-do-avo/types";
+import { GAME_SLUG, MAP_IDS } from "@/lib/games/ilha-do-avo/types";
+import { WEAPON_DEFINITIONS, EVOLUTIONS } from "@/lib/games/ilha-do-avo/content";
+import type { WeaponId } from "@/lib/games/ilha-do-avo/types";
 import { validateRunResult } from "@/lib/games/ilha-do-avo/validation";
 import { challengeWeekOf } from "@/lib/games/ilha-do-avo/challenge";
 import { computeAchievements } from "@/lib/games/ilha-do-avo/achievements";
 import {
   coinsEarned,
   computeBestiary,
+  formatSnacks,
   SKINS,
+  sushiForScore,
   unlockedStartWeapons,
 } from "@/lib/games/ilha-do-avo/collection";
-import { missionCoins, missionStatus } from "@/lib/games/ilha-do-avo/missions";
+import { careerProgress, distinctAdventures, HEROES } from "@/lib/games/ilha-do-avo/progression";
+import { missionCoins, missionStatus, weeklyMissions, weeklyRewards } from "@/lib/games/ilha-do-avo/missions";
 import {
   SubmitGameScoreSchema,
   type ActionResponse,
@@ -67,6 +72,7 @@ export async function submitGameScore(
   }
 
   const data = parsed.data;
+  if (data.gameSlug !== GAME_SLUG) return { success: false, message: "Jogo inválido." };
 
   try {
     const client = await clerkClient();
@@ -82,6 +88,7 @@ export async function submitGameScore(
       .select("score")
       .eq("game_slug", data.gameSlug)
       .eq("user_id", userId)
+      .eq("verified", true)
       .order("score", { ascending: false })
       .limit(1)
       .maybeSingle();
@@ -93,29 +100,48 @@ export async function submitGameScore(
       const accepted = [challengeWeekOf(), challengeWeekOf(new Date(Date.now() - 86_400_000))];
       if (!accepted.includes(data.challengeWeek)) flags.push("challenge_expired");
     }
+    let campaignScore = 0;
     if (data.mode === "endless") {
       // O infinito só existe depois de uma campanha vencida com o mesmo ID de partida
-      const { data: campaign } = await supabase
+      const { data: campaign, error: campaignError } = await supabase
         .from("game_scores")
-        .select("id")
+        .select("score, verified, start_map, difficulty, seed, kills, survival_seconds, challenge_week, stats, start_weapon, level_reached")
+        .eq("game_slug", data.gameSlug)
         .eq("user_id", userId)
         .eq("run_id", data.runId)
         .eq("mode", "campaign")
         .eq("outcome", "victory")
         .maybeSingle();
-      if (!campaign) flags.push("endless_without_victory");
+      if (campaignError) return { success: false, retryable: true };
+      if (!campaign?.verified) flags.push("endless_without_victory");
+      else if (campaign.start_map !== data.startMap || campaign.difficulty !== data.difficulty ||
+        campaign.challenge_week !== data.challengeWeek || Number(campaign.seed) !== data.seed ||
+        (campaign.stats?.hero ?? "ovelhera") !== (data.stats.hero ?? "ovelhera") ||
+        (campaign.stats?.talent ?? "neutro") !== (data.stats.talent ?? "neutro") ||
+        (campaign.start_weapon ?? "pedra") !== data.startWeapon || data.levelReached < campaign.level_reached ||
+        data.kills < campaign.kills || data.score < campaign.score || data.survivalSeconds < campaign.survival_seconds) {
+        flags.push("endless_mismatch");
+      }
+      campaignScore = campaign?.verified === false ? data.score : campaign?.score ?? 0;
     }
     // Arma inicial alternativa: só vale se a evolução dela já foi descoberta nesta conta
-    if (data.startWeapon !== "pedra") {
-      const { data: history } = await supabase
+    const hero = data.stats.hero ?? "ovelhera";
+    const talent = data.stats.talent ?? "neutro";
+    if (data.startWeapon !== "pedra" || hero !== "ovelhera" || talent !== "neutro") {
+      const { data: history, error: historyError } = await supabase
         .from("game_scores")
-        .select("loadout, verified, score")
+        .select("loadout, verified, score, start_map, reached_map, bosses_defeated, mode")
+        .order("created_at", { ascending: false })
         .eq("game_slug", data.gameSlug)
         .eq("user_id", userId)
         .eq("verified", true)
         .limit(CAREER_HISTORY_LIMIT);
+      if (historyError) return { success: false, retryable: true };
       const unlocked = unlockedStartWeapons(history ?? []) as string[];
-      if (!unlocked.includes(data.startWeapon)) flags.push("start_weapon_locked");
+      const progress = careerProgress(history ?? []);
+      if (!progress.heroes.includes(hero) || !progress.talents.includes(talent)) flags.push("locked_choice");
+      const fixedWeapon = HEROES[hero].weapon;
+      if (fixedWeapon ? fixedWeapon !== data.startWeapon : !unlocked.includes(data.startWeapon)) flags.push("start_weapon_locked");
     }
     const verified = flags.length === 0;
     if (!verified) {
@@ -136,7 +162,11 @@ export async function submitGameScore(
         level_reached: data.levelReached,
         survival_seconds: data.survivalSeconds,
         bosses_defeated: data.bossesDefeated,
-        weapons_used: data.weaponsUsed,
+        weapons_used: data.loadout.weapons.flatMap(({ id, evolved, level }) => {
+          if (!Object.hasOwn(WEAPON_DEFINITIONS, id)) return [];
+          const key = id as WeaponId;
+          return [evolved ? EVOLUTIONS[key].name : `${WEAPON_DEFINITIONS[key].shortName} Nv.${level}`];
+        }),
         seed: data.seed ?? null,
         run_id: data.runId,
         rules_version: data.rulesVersion,
@@ -191,14 +221,14 @@ export async function submitGameScore(
         : [],
     };
 
+    const reward = sushiForScore(data.score - campaignScore);
+    const result = isNewPersonalBest ? "Novo recorde pessoal registrado no ranking!" : "Pontuação registrada no ranking!";
     return {
       success: true,
       verified,
       message: !verified
         ? "Partida guardada no seu histórico, mas fora do ranking: os dados não bateram com as regras do jogo."
-        : isNewPersonalBest
-        ? "Novo recorde pessoal registrado no ranking!"
-        : "Pontuação registrada no ranking!",
+        : reward > 0 ? `${result} Você ganhou ${formatSnacks(reward)} pelos pontos.` : result,
       entry,
       isNewPersonalBest,
     };
@@ -222,7 +252,7 @@ async function loadCollection(userId: string, gameSlug: string, runs: GameScoreE
     .select("item_id, cost")
     .eq("user_id", userId)
     .eq("game_slug", gameSlug);
-  const earned = coinsEarned(runs) + missionCoins(runs);
+  const earned = coinsEarned(runs) + missionCoins(runs) + weeklyRewards(runs);
   const spent = (unlocks ?? []).reduce((total, row) => total + row.cost, 0);
   return {
     coins: { earned, spent, balance: earned - spent },
@@ -230,6 +260,7 @@ async function loadCollection(userId: string, gameSlug: string, runs: GameScoreE
     startWeapons: unlockedStartWeapons(runs) as string[],
     bestiary: computeBestiary(runs),
     missions: missionStatus(runs),
+    weekly: weeklyMissions(runs),
   };
 }
 
@@ -281,7 +312,7 @@ export async function getMyGameCareer(gameSlug: string): Promise<GameCareerActio
     };
     const weaponRuns = new Map<string, { runs: number; evolvedRuns: number }>();
     const totals: GameCareer["totals"] = {
-      runs: runs.length,
+      runs: 0,
       campaignVictories: 0,
       playSeconds: 0,
       kills: 0,
@@ -291,22 +322,26 @@ export async function getMyGameCareer(gameSlug: string): Promise<GameCareerActio
     let furthestIndex = -1;
 
     for (const run of runs) {
+      if (run.verified === false) continue;
       const board = boardOf(run);
       const currentBest = best[board];
       if (!currentBest || run.score > currentBest.score) best[board] = run;
 
-      // A continuação no infinito repete tempo, abates e chefes da campanha que a originou
-      if (run.mode !== "endless") {
-        totals.playSeconds += run.survival_seconds;
-        totals.kills += run.kills;
-        totals.bossesDefeated += run.bosses_defeated;
-      }
+      if (board === "campaign" && run.outcome === "victory" &&
+          (!best.speedrun || run.survival_seconds < best.speedrun.survival_seconds)) best.speedrun = run;
       if (board === "campaign" && run.outcome === "victory") totals.campaignVictories += 1;
       if (run.outcome === "abandoned") totals.abandoned += 1;
 
       const reachedIndex = (MAP_IDS as readonly string[]).indexOf(run.reached_map ?? "");
       if (reachedIndex > furthestIndex) furthestIndex = reachedIndex;
 
+    }
+
+    for (const run of distinctAdventures(runs)) {
+      totals.runs++;
+      totals.playSeconds += run.survival_seconds;
+      totals.kills += run.kills;
+      totals.bossesDefeated += run.bosses_defeated;
       for (const weapon of run.loadout?.weapons ?? []) {
         const entry = weaponRuns.get(weapon.id) ?? { runs: 0, evolvedRuns: 0 };
         entry.runs += 1;
@@ -319,6 +354,7 @@ export async function getMyGameCareer(gameSlug: string): Promise<GameCareerActio
       success: true,
       career: {
         totals,
+        progress: careerProgress(runs),
         best,
         furthestMap: furthestIndex >= 0 ? MAP_IDS[furthestIndex]! : null,
         favoriteWeapons: [...weaponRuns.entries()]
@@ -370,9 +406,10 @@ export async function buyGameSkin(gameSlug: string, skinId: string): Promise<Act
     if ((unlocks ?? []).some((row) => row.item_id === itemId)) {
       return { success: true, message: "Você já tem esse visual." };
     }
-    const balance = coinsEarned(runs ?? []) + missionCoins(runs ?? []) - (unlocks ?? []).reduce((total, row) => total + row.cost, 0);
+    const balance = coinsEarned(runs ?? []) + missionCoins(runs ?? []) + weeklyRewards(runs ?? []) - (unlocks ?? []).reduce((total, row) => total + row.cost, 0);
     if (balance < skin.cost) {
-      return { success: false, message: `Faltam ${skin.cost - balance} moedas para esse visual.` };
+      const missing = formatSnacks(skin.cost - balance);
+      return { success: false, message: `Você precisa de mais ${missing} para esse visual.` };
     }
 
     // A chave primária (usuário, jogo, item) impede a compra duplicada em cliques simultâneos
@@ -388,4 +425,15 @@ export async function buyGameSkin(gameSlug: string, skinId: string): Promise<Act
     console.error("[gameScoreActions] Exceção na compra:", err);
     return { success: false, message: "Erro inesperado na compra." };
   }
+}
+
+/** Contagens públicas sem expor o histórico individual. */
+export async function getCommunityStats() {
+  const db = getSupabaseAdmin();
+  const campaigns = () => db.from("game_scores").select("score", { count: "exact", head: true })
+    .eq("game_slug", GAME_SLUG).eq("verified", true).eq("mode", "campaign")
+    .eq("start_map", MAP_IDS[0]).is("challenge_week", null);
+  const [total, wins] = await Promise.all([campaigns(), campaigns().eq("outcome", "victory")]);
+  if (total.error || wins.error) throw new Error("Não foi possível carregar os totais de campanha.");
+  return { total: total.count ?? 0, victories: wins.count ?? 0 };
 }

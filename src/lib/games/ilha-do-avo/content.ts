@@ -212,6 +212,9 @@ export const MAP_LIST: readonly MapDefinition[] = [
   MAP_DEFINITIONS.sao_luis,
 ];
 
+export const WEAPON_LIMIT = 6;
+export const PASSIVE_LIMIT = 4;
+
 export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
   pedra: {
     id: "pedra",
@@ -309,6 +312,30 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
       "Esculacho sem freio: 4 orbes com 4 ricochetes rápidos.",
     ],
   },
+  cadeira: {
+    id: "cadeira", name: "Cadeira do Cantinho", shortName: "Cadeira", color: "#fb923c", accentHex: 0xfb923c,
+    tagline: "Abre caminho com uma cadeirada em leque.", maxLevel: 5,
+    levelDescriptions: Array.from({ length: 5 }, (_, i) =>
+      `Empurra inimigos à frente e causa ${40 + 14 * i} de dano num arco de ${6 + i} m.`),
+  },
+  bilu: {
+    id: "bilu", name: "Sinal do Bilu", shortName: "Bilu", color: "#67e8f9", accentHex: 0x67e8f9,
+    tagline: "Uma descarga alienígena salta entre inimigos próximos.", maxLevel: 5,
+    levelDescriptions: Array.from({ length: 5 }, (_, i) =>
+      `Liga até ${3 + i} alvos com raios de ${31 + i * 9} de dano. Cada salto alcança 8 m.`),
+  },
+  raid: {
+    id: "raid", name: "Raid do Chat", shortName: "Raid", color: "#f472b6", accentHex: 0xf472b6,
+    tagline: "O chat foca o alvo mais ferido e espalha o impacto.", maxLevel: 5,
+    levelDescriptions: Array.from({ length: 5 }, (_, i) =>
+      `Causa ${54 + 17 * i} de dano ao alvo e metade aos vizinhos num raio de ${3 + i * 0.5} m.`),
+  },
+  muro: {
+    id: "muro", name: "Muro do Discord", shortName: "Muro", color: "#a5b4fc", accentHex: 0xa5b4fc,
+    tagline: "Uma faixa atravessa a horda e freia os perseguidores.", maxLevel: 5,
+    levelDescriptions: Array.from({ length: 5 }, (_, i) =>
+      `Varre uma faixa de ${4 + i} m de largura, causa ${42 + i * 14} de dano e reduz a velocidade por 1 s.`),
+  },
 };
 
 export const WEAPON_LIST: readonly WeaponDefinition[] = Object.values(WEAPON_DEFINITIONS);
@@ -331,8 +358,8 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
   },
   estoque_redbull: {
     id: "estoque_redbull",
-    name: "Estoque de Red Bull",
-    shortName: "Red Bull+",
+    name: "Estoque de Red Boy",
+    shortName: "Red Boy+",
     tagline: "Mais vida máxima e regeneração constante.",
     color: "#2563eb",
     maxLevel: 5,
@@ -348,7 +375,7 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
     id: "ima_xp",
     name: "Ímã da Live",
     shortName: "Ímã XP",
-    tagline: "Puxa gemas de XP e Red Bulls de bem mais longe.",
+    tagline: "Puxa gemas de XP e latinhas de Red Boy de bem mais longe.",
     color: "#14b8a6",
     maxLevel: 5,
     levelDescriptions: [
@@ -358,6 +385,26 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
       "+140% alcance de coleta.",
       "+180% alcance de coleta.",
     ],
+  },
+  capacete: {
+    id: "capacete", name: "Capacete do Markaum", shortName: "Capacete", color: "#facc15",
+    tagline: "Amortece os impactos da horda.", maxLevel: 5,
+    levelDescriptions: [4, 8, 12, 16, 20].map((n) => `Reduz em ${n}% o dano recebido.`),
+  },
+  conhecimento: {
+    id: "conhecimento", name: "Busquem Conhecimento", shortName: "Conhecimento", color: "#5eead4",
+    tagline: "Revela o ponto fraco dos chefes e minibosses.", maxLevel: 5,
+    levelDescriptions: [5, 10, 15, 20, 25].map((n) => `+${n}% de dano contra chefes e minibosses.`),
+  },
+  plateia: {
+    id: "plateia", name: "Plateia Fiel", shortName: "Plateia", color: "#f9a8d4",
+    tagline: "O combo mantém o chat na live.", maxLevel: 5,
+    levelDescriptions: [3, 6, 9, 12, 15].map((n) => `+${n}% de dano enquanto o combo estiver em 10 ou mais.`),
+  },
+  corte: {
+    id: "corte", name: "Corte da Live", shortName: "Corte", color: "#c4b5fd",
+    tagline: "Finaliza inimigos comuns com pouca vida.", maxLevel: 5,
+    levelDescriptions: [4, 8, 12, 16, 20].map((n) => `Elimina o inimigo comum se o golpe deixar até ${n}% de vida.`),
   },
   hype_live: {
     id: "hype_live",
@@ -424,6 +471,10 @@ export const BANISHES_PER_RUN = 2;
 export const PASSIVE_REQUIRED = 2;
 
 export const EVOLUTIONS: Record<WeaponId, { passive: PassiveId; name: string; effect: string }> = {
+  cadeira: { passive: "capacete", name: "Giro da Cadeira", effect: "A cadeirada acerta em todas as direções." },
+  bilu: { passive: "conhecimento", name: "Contato Imediato", effect: "A descarga atinge até 12 inimigos e cada salto alcança 14 m." },
+  raid: { passive: "plateia", name: "Chat em Peso", effect: "A explosão da raid causa dano integral a todos os vizinhos." },
+  muro: { passive: "corte", name: "Muro de Volta", effect: "A varredura também alcança os inimigos atrás do Ovelhera." },
   pedra: { passive: "velocidade_rasta", name: "Avalanche", effect: "Dispara 6 pedras em leque. Cada uma atravessa até 4 inimigos." },
   surto: { passive: "estoque_redbull", name: "Surto Duplo", effect: "Um segundo pulso explode após 0,45 s com metade do dano." },
   engrossar_voz: { passive: "hype_live", name: "Coro da Live", effect: "A voz também atinge os dois lados do Ovelhera." },

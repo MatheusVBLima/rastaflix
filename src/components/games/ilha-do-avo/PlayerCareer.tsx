@@ -3,10 +3,11 @@
 import Link from "next/link";
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { Award, Check, ChevronDown, Circle, Coins, Crown, Lock, Skull, Timer, TriangleAlert, UserRound } from "lucide-react";
+import { Award, Check, ChevronDown, Circle, Crown, Lock, Skull, Timer, TriangleAlert, UserRound } from "lucide-react";
 import { toast } from "sonner";
 import { buyGameSkin } from "@/actions/gameScoreActions";
-import { SKINS, startWeaponRequirement } from "@/lib/games/ilha-do-avo/collection";
+import { formatSnacks, POINTS_PER_SUSHI, SKINS, startWeaponRequirement, SUSHI_PER_BRUTUS } from "@/lib/games/ilha-do-avo/collection";
+import { LiveSnacks, SnackIllustration } from "./LiveSnacks";
 import { useGameCareer } from "./useGameCareer";
 import {
   DIFFICULTIES,
@@ -206,6 +207,36 @@ function CareerBody({ career }: { career: GameCareer }) {
         />
       </div>
 
+      {career.progress && (
+        <section>
+          <h3 className="text-sm font-medium">Desempenho por fase</h3>
+          <div className="mt-2 overflow-x-auto">
+            <table className="w-full whitespace-nowrap text-right text-xs tabular-nums">
+              <thead className="text-muted-foreground">
+                <tr><th className="py-2 text-left">Fase</th><th>Visitas</th><th>Vitórias</th><th>Derrotas</th><th>Saídas</th></tr>
+              </thead>
+              <tbody>
+                {career.progress.stages.map(stage => (
+                  <tr className="border-t" key={stage.id}>
+                    <th className="py-2 pr-3 text-left font-medium">{mapName(stage.id)}</th>
+                    <td>{stage.visits}</td><td>{stage.victories}</td><td>{stage.defeats}</td><td>{stage.abandoned}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <h3 className="mt-3 text-sm font-medium">Medalhas de temporada</h3>
+          <p className="text-xs text-muted-foreground">Vença a campanha oficial para ganhar a medalha do mês.</p>
+          <div className="mt-1 flex flex-wrap gap-2">
+            {career.progress.medals.map(month => (
+              <span key={month} className="rounded-full bg-amber-500/15 px-2 py-1 text-xs font-semibold">
+                🏅 {month.split("-").reverse().join("/")}
+              </span>
+            ))}
+          </div>
+        </section>
+      )}
+
       {favorite && (
         <div className="rounded-xl border bg-card p-4">
           <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Armas mais usadas</p>
@@ -312,21 +343,25 @@ function Collection({
 
   return (
     <div className="space-y-4 rounded-xl border bg-card p-4">
-      <div className="flex flex-wrap items-baseline justify-between gap-2">
-        <p className="text-xs font-medium tracking-wide text-muted-foreground uppercase">Coleção</p>
-        <p className="inline-flex items-center gap-1.5 text-sm font-semibold tabular-nums">
-          <Coins className="size-4 text-amber-500" aria-hidden />
-          {coins.balance.toLocaleString("pt-BR")} moedas
-          <span className="text-xs font-normal text-muted-foreground">
-            (1 a cada mil pontos, mais missões · {coins.earned.toLocaleString("pt-BR")} ganhas)
-          </span>
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-400/25 bg-amber-400/5 p-3">
+        <div>
+          <h3 className="font-display text-base font-bold">Lanchaços da live</h3>
+          <p className="text-xs text-muted-foreground">
+            A cada {POINTS_PER_SUSHI.toLocaleString("pt-BR")} pontos por partida, você ganha 1 Sushi.
+            {" "}{SUSHI_PER_BRUTUS} Sushis viram 1 Brutus automaticamente.
+          </p>
+        </div>
+        <div className="text-sm font-bold">
+          <span className="sr-only">Saldo disponível</span>
+          <LiveSnacks amount={coins.balance} large />
+          <p className="text-xs font-normal text-muted-foreground">Total ganho na carreira · {formatSnacks(coins.earned)}</p>
+        </div>
       </div>
 
       <div>
         <p className="text-sm font-medium">Missões de hoje</p>
         <p className="text-xs text-muted-foreground">
-          Valem moedas assim que uma partida do dia as cumpre. Trocam todo dia às 21h (horário de Brasília).
+          Os lanches entram no saldo ao cumprir a missão. As missões mudam às 21h (horário de Brasília).
         </p>
         <ul className="mt-2 grid gap-1.5 sm:grid-cols-3">
           {missions.map((mission) => (
@@ -344,12 +379,33 @@ function Collection({
               )}
               <span className="min-w-0 flex-1">
                 {mission.label}
-                <span className="block text-xs text-muted-foreground tabular-nums">+{mission.reward} moedas</span>
+                <span className="mt-1 flex items-center gap-1 text-xs font-semibold">
+                  + <LiveSnacks amount={mission.reward} />
+                </span>
               </span>
             </li>
           ))}
         </ul>
       </div>
+
+      {career.collection.weekly && (
+        <section>
+          <h3 className="text-sm font-medium">Missões da semana</h3>
+          <p className="text-xs text-muted-foreground">Acumule progresso até domingo às 21h (Brasília). O infinito fica de fora.</p>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-3">
+            {career.collection.weekly.map(goal => (
+              <li key={goal.label} className="grid content-between gap-2 rounded-lg border p-2.5 text-sm">
+                <span>{goal.done && "✓ "}{goal.label}</span>
+                <progress aria-label={goal.label} value={goal.progress} max={goal.goal} className="h-1.5 w-full accent-emerald-500" />
+                <div className="flex items-center justify-between text-xs">
+                  <span>{goal.progress} / {goal.goal}</span>
+                  <span className="flex items-center gap-1">+ <LiveSnacks amount={goal.reward} /></span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div>
         <p className="text-sm font-medium">Visuais do Ovelhera</p>
@@ -382,7 +438,7 @@ function Collection({
                       onClick={() => void buy(skin.id)}
                       disabled={buying !== null || coins.balance < skin.cost}
                     >
-                      {buying === skin.id ? "Comprando..." : `Comprar · ${skin.cost}`}
+                      {buying === skin.id ? "Comprando..." : <>Comprar · <LiveSnacks amount={skin.cost} /></>}
                     </Button>
                   )}
                 </div>
@@ -401,8 +457,8 @@ function Collection({
           {(Object.keys(WEAPON_DEFINITIONS) as WeaponId[]).map((id) => {
             const unlocked = startWeapons.includes(id);
             return (
-              <li key={id}>
-                <Badge variant={unlocked ? "secondary" : "outline"} className={cn(!unlocked && "opacity-70")}>
+              <li key={id} className="max-w-full">
+                <Badge variant={unlocked ? "secondary" : "outline"} className={cn("max-w-full whitespace-normal", !unlocked && "opacity-70")}>
                   {!unlocked && <Lock className="mr-1 size-3" aria-hidden />}
                   {WEAPON_DEFINITIONS[id].name}
                   {!unlocked && <span className="ml-1 font-normal">· {startWeaponRequirement(id)}</span>}
@@ -476,10 +532,10 @@ export function PlayerCareer({
         </div>
       ) : !userId ? (
         <div className="flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-8 text-center">
-          <p className="font-medium">Entre para guardar seu histórico</p>
+          <SnackIllustration />
+          <p className="font-medium">Entre para ganhar os lanchaços da live</p>
           <p className="max-w-md text-sm text-muted-foreground">
-            Com uma conta, cada partida fica registrada com fase alcançada, tempo e build, e você disputa o
-            ranking global.
+            Guarde seu histórico, dispute o ranking e ganhe Sushi e Brutus para liberar visuais do Ovelhera.
           </p>
           <Button asChild size="sm">
             <Link href="/sign-in">Entrar</Link>

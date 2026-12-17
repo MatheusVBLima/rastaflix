@@ -5,6 +5,8 @@ import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { RULES_VERSION, SAVE_VERSION, type SavedRun } from "@/lib/games/ilha-do-avo/types";
 
+import { isFinishedRun, isPlayableSave } from "@/lib/games/ilha-do-avo/savedRun";
+
 const SLUG = z.string().regex(/^[a-z0-9-]{1,80}$/);
 /** Um save cheio (mapa lotado de inimigos e gemas) fica em torno de 60 KB. */
 const MAX_SAVE_BYTES = 300_000;
@@ -54,24 +56,23 @@ export async function syncGameRun(
       return { success: false };
     }
 
-    let localFinished = false;
-    if (local && z.string().uuid().safeParse(local.runId).success) {
-      const mode = local.endlessMode ? "endless" : "campaign";
-      const { data: result } = await supabase
-        .from("game_scores")
-        .select("outcome")
-        .eq("user_id", userId)
-        .eq("run_id", local.runId)
-        .eq("mode", mode)
-        .maybeSingle();
-      // Campanha vencida com o save ainda na tela de vitória não está encerrada:
-      // o jogador pode continuar no infinito.
-      const awaitingEndlessChoice = mode === "campaign" && result?.outcome === "victory" && local.phase === "victory";
-      localFinished = Boolean(result) && !awaitingEndlessChoice;
-    }
-
-    const cloud = row && SaveEnvelope.safeParse(row.save).success ? (row.save as SavedRun) : null;
-    return { success: true, cloud, localFinished };
+    const cloud = row && SaveEnvelope.safeParse(row.save).success && isPlayableSave(row.save) ? row.save : null;
+    const ids = new Set<string>();
+    if (cloud) ids.add(cloud.runId);
+    if (local && z.string().uuid().safeParse(local.runId).success) ids.add(local.runId);
+    if (!ids.size) return { success: true, cloud: null, localFinished: false };
+    const { data, error: scoresError } = await supabase
+      .from("game_scores")
+      .select("run_id, mode, outcome")
+      .eq("user_id", userId)
+      .eq("game_slug", gameSlug)
+      .in("run_id", [...ids]);
+    if (scoresError) return { success: false };
+    return {
+      success: true,
+      cloud: cloud && !isFinishedRun(cloud, data ?? []) ? cloud : null,
+      localFinished: !!local && isFinishedRun(local, data ?? []),
+    };
   } catch (err) {
     console.error("[gameSaveActions] Exceção ao sincronizar save:", err);
     return { success: false };
@@ -84,8 +85,8 @@ export async function uploadGameRun(gameSlug: string, save: SavedRun): Promise<{
   if (!userId || !SLUG.safeParse(gameSlug).success) return { success: false };
 
   const envelope = SaveEnvelope.safeParse(save);
-  if (!envelope.success) return { success: false };
-  if (JSON.stringify(save).length > MAX_SAVE_BYTES) return { success: false };
+  if (!envelope.success || !isPlayableSave(save)) return { success: false };
+  if (Buffer.byteLength(JSON.stringify(save)) > MAX_SAVE_BYTES) return { success: false };
 
   try {
     const supabase = getSupabaseAdmin();

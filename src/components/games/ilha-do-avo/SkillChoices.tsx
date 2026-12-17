@@ -3,6 +3,8 @@ import { ArrowRight, Ban, Check, Dices, Plus, Star } from "lucide-react";
 import {
   EVOLUTIONS,
   EVOLUTION_LIMIT,
+  WEAPON_LIMIT,
+  PASSIVE_LIMIT,
   PASSIVE_DEFINITIONS,
   PASSIVE_REQUIRED,
   WEAPON_DEFINITIONS,
@@ -28,8 +30,11 @@ function pairing(choice: UpgradeChoice, hud: HudSnapshot) {
   const partner = choice.kind === "passive" ? weapon : passive;
   const target = choice.kind === "passive" ? weapon.maxLevel : PASSIVE_REQUIRED;
   const current = [...hud.weapons, ...hud.passives].find((item) => item.id === partner.id)?.level ?? 0;
-  // Par banido: essa evolução não pode mais acontecer nesta partida
-  const blocked = (hud.banished as string[]).includes(partner.id);
+  const noSlot = current === 0 && (choice.kind === "passive"
+    ? hud.weapons.length >= WEAPON_LIMIT
+    : hud.passives.length >= PASSIVE_LIMIT);
+  const blocked = noSlot ? "Sem espaço para " + partner.shortName
+    : current < target && (hud.banished as string[]).includes(partner.id) ? partner.shortName + " fora do sorteio" : null;
   return { partner, target, ready: current >= target, complete: progress(weapon.id) < 0, blocked };
 }
 
@@ -106,7 +111,7 @@ export function SkillChoices({
                     ) : complete ? (
                       "Evolução ativa"
                     ) : blocked ? (
-                      `Sem evolução: ${partner.shortName} foi banida`
+                      blocked
                     ) : (
                       <>
                         {ready ? <Check size={14} color="#69e9bc" /> : <Plus size={13} />}
@@ -146,6 +151,7 @@ export function SkillChoices({
           </button>
         </div>
         <p className={styles.hint}>
+          Armas {hud.weapons.length}/{WEAPON_LIMIT} · Passivas {hud.passives.length}/{PASSIVE_LIMIT} ·{" "}
           {used < EVOLUTION_LIMIT
             ? "Combine arma no nível 5 e passiva no nível 2 para liberar uma evolução."
             : "Suas duas evoluções ficam ativas até o fim da partida."}
@@ -168,6 +174,7 @@ export function SkillPaths({ hud }: { hud: HudSnapshot }) {
         const item = hud.weapons.find((w) => w.id === weapon.id);
         const combo = EVOLUTIONS[weapon.id];
         const passive = hud.passives.find((p) => p.id === combo.passive);
+        const blocked = (!item && hud.weapons.length >= WEAPON_LIMIT) || (!passive && hud.passives.length >= PASSIVE_LIMIT);
         const ready = !full && item?.level === weapon.maxLevel && (passive?.level ?? 0) >= PASSIVE_REQUIRED;
         return (
           <div key={weapon.id} className="rounded-lg border border-white/10 bg-white/5 px-2 py-1.5">
@@ -179,7 +186,7 @@ export function SkillPaths({ hud }: { hud: HudSnapshot }) {
               {Math.min(PASSIVE_REQUIRED, passive?.level ?? 0)}/{PASSIVE_REQUIRED}
               <ArrowRight size={12} />
               <span className={item?.evolved ? "text-amber-300" : ready ? "text-emerald-300" : "text-white"}>
-                {combo.name}
+                {combo.name}{blocked && " · sem espaço"}
               </span>
               {item?.evolved && <Star size={12} fill="#ffce47" />}
             </div>

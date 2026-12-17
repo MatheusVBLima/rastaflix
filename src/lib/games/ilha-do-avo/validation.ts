@@ -1,11 +1,16 @@
 import {
   DIFFICULTIES,
+  MINIBOSS_TIME_FRACTION,
+  OBJECTIVE_HOLD_SECONDS,
+  OBJECTIVE_START_SECOND,
   ENEMY_ARCHETYPES,
   EVOLUTIONS,
   EVOLUTION_LIMIT,
   MAP_DEFINITIONS,
   PASSIVE_DEFINITIONS,
   PASSIVE_REQUIRED,
+  PASSIVE_LIMIT,
+  WEAPON_LIMIT,
   WEAPON_DEFINITIONS,
   xpRequiredForLevel,
 } from "./content";
@@ -47,6 +52,8 @@ export interface RunResultInput {
   survivalSeconds: number;
   bossesDefeated: number;
   weaponsUsed: string[];
+  stats?: { hero?: string; talent?: string; damageDealt?: { id: string; amount: number }[];
+    chestsOpened: number; flawlessBosses: number; minibossesDefeated: number; objectivesCompleted: number };
   loadout: {
     weapons: { id: string; level: number; evolved: boolean }[];
     passives: { id: string; level: number }[];
@@ -59,6 +66,7 @@ export type RunFlag =
   | "victory_state"
   | "bosses_vs_stages"
   | "time_too_short"
+  | "stats_invalid"
   | "kill_rate"
   | "score_ceiling"
   | "loadout_invalid"
@@ -70,12 +78,8 @@ const COMMON = Object.values(ENEMY_ARCHETYPES).filter((e) => !e.isBoss);
 const MAX_COMMON_SCORE = Math.max(...COMMON.map((e) => e.scoreValue));
 const MAX_COMMON_XP = Math.max(...COMMON.map((e) => e.xpValue));
 
-/** Folga para arredondamentos do relógio (o cliente envia segundos inteiros). */
-const TIME_TOLERANCE = 0.97;
 /** Teto de abates por segundo: bem acima do ritmo máximo de surgimento de inimigos. */
 const MAX_KILLS_PER_SECOND = 18;
-/** Baús dão um nível cada (no máximo 4 marcos por fase), e o objetivo de cada fase dá mais um. */
-const MAX_CHEST_LEVELS = MAP_IDS.length * 5;
 /** Minibosses (400 x fase) e objetivos (300 x fase) de uma campanha inteira, com folga. */
 const SIDE_REWARD_SCORE = 12_000;
 
@@ -103,6 +107,8 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
     (run.seed !== challengeSeed(run.challengeWeek) ||
       run.difficulty !== "normal" ||
       startIndex !== 0 ||
+      (run.stats?.hero ?? "ovelhera") !== "ovelhera" ||
+      (run.stats?.talent ?? "neutro") !== "neutro" ||
       run.startWeapon !== "pedra")
   ) {
     flags.add("challenge_rules");
@@ -120,17 +126,36 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
   // Chefes: cada portal exige um chefe derrotado
   const campaignWon = run.mode === "endless" || run.outcome === "victory";
   const minBosses = Math.max(0, stagesAdvanced) + (campaignWon ? 1 : 0);
-  if (run.bossesDefeated < minBosses) flags.add("bosses_vs_stages");
+  if (run.bossesDefeated > run.kills || run.bossesDefeated < minBosses) flags.add("bosses_vs_stages");
   if (run.mode === "campaign" && run.bossesDefeated > minBosses + (campaignWon ? 0 : 1)) {
     flags.add("bosses_vs_stages");
   }
 
   // Tempo: cada chefe só aparece depois do tempo configurado na sua fase
-  if (startIndex >= 0 && run.survivalSeconds < minSecondsFor(startIndex, minBosses) * TIME_TOLERANCE) {
+  const stages = Math.max(1, stagesAdvanced + 1);
+  const extraBosses = run.mode === "endless" ? Math.max(0, run.bossesDefeated - stages) : 0;
+  const minimumTime = minSecondsFor(Math.max(startIndex, 0), Math.max(run.bossesDefeated, minBosses)) + extraBosses * 95;
+  if (run.survivalSeconds + 1 < minimumTime) {
     flags.add("time_too_short");
   }
 
-  if (run.kills > run.survivalSeconds * MAX_KILLS_PER_SECOND + 100) flags.add("kill_rate");
+  if (run.kills > run.survivalSeconds * MAX_KILLS_PER_SECOND * DIFFICULTIES[run.difficulty].spawnRate + 100) flags.add("kill_rate");
+
+  const chestLimit = MAP_IDS.slice(startIndex, reachedIndex + 1)
+    .reduce((sum, id) => sum + MAP_DEFINITIONS[id].landmarks.length, 0);
+  const stats = run.stats;
+  if (stats && (stats.flawlessBosses > run.bossesDefeated || stats.minibossesDefeated > stages ||
+      stats.objectivesCompleted > stages || stats.chestsOpened > chestLimit ||
+      stats.minibossesDefeated + run.bossesDefeated > run.kills)) flags.add("stats_invalid");
+  if (stats) {
+    const first = MAP_DEFINITIONS[run.startMap];
+    if ((stats.objectivesCompleted && run.survivalSeconds + 1 < OBJECTIVE_START_SECOND + OBJECTIVE_HOLD_SECONDS) ||
+        (stats.minibossesDefeated && first && run.survivalSeconds + 1 < first.bossSpawnSecond * MINIBOSS_TIME_FRACTION) ||
+        stats.damageDealt?.some(hit => hit.id !== "fechar_live" && !run.loadout.weapons.some(w => w.id === hit.id))) {
+      flags.add("stats_invalid");
+    }
+  }
+  const freeLevels = stats ? stats.chestsOpened + stats.objectivesCompleted : chestLimit + stages;
 
   // Pontos: soma generosa de tudo que pontua
   const maxScore =
@@ -139,7 +164,7 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
     run.survivalSeconds * 1.8 +
     run.kills * (MAX_COMMON_SCORE + MAX_COMMON_XP * 3 + 25) +
     run.bossesDefeated * 5300 +
-    MAX_CHEST_LEVELS * 150 +
+    chestLimit * 150 +
     lastIndex * 500 +
     run.levelReached * 250 +
     500);
@@ -151,14 +176,14 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
   const passiveLevels = new Map<string, number>();
   for (const passive of run.loadout.passives) {
     const def = PASSIVE_DEFINITIONS[passive.id as PassiveId];
-    if (!def || passive.level > def.maxLevel || passiveLevels.has(passive.id)) flags.add("loadout_invalid");
+    if (!Object.hasOwn(PASSIVE_DEFINITIONS, passive.id) || !def || passive.level > def.maxLevel || passiveLevels.has(passive.id)) flags.add("loadout_invalid");
     passiveLevels.set(passive.id, passive.level);
     upgradesSpent += passive.level;
   }
   const seenWeapons = new Set<string>();
   for (const weapon of run.loadout.weapons) {
     const def = WEAPON_DEFINITIONS[weapon.id as WeaponId];
-    if (!def || weapon.level > def.maxLevel || seenWeapons.has(weapon.id)) {
+    if (!Object.hasOwn(WEAPON_DEFINITIONS, weapon.id) || !def || weapon.level > def.maxLevel || seenWeapons.has(weapon.id)) {
       flags.add("loadout_invalid");
       continue;
     }
@@ -173,7 +198,8 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
       }
     }
   }
-  if (evolutions > EVOLUTION_LIMIT) flags.add("loadout_invalid");
+  if (run.loadout.weapons.length > WEAPON_LIMIT || run.loadout.passives.length > PASSIVE_LIMIT ||
+      evolutions > EVOLUTION_LIMIT) flags.add("loadout_invalid");
   // A arma inicial nunca sai da build
   if (!seenWeapons.has(run.startWeapon) || run.weaponsUsed.length !== run.loadout.weapons.length) {
     flags.add("loadout_invalid");
@@ -182,10 +208,10 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
   if (upgradesSpent - 1 > run.levelReached - 1) flags.add("loadout_vs_level");
 
   // Nível: descontados os baús, o XP dos abates precisa pagar os níveis
-  const levelsFromXp = Math.max(0, run.levelReached - 1 - MAX_CHEST_LEVELS);
+  const levelsFromXp = Math.max(0, run.levelReached - 1 - freeLevels);
   let xpNeeded = 0;
   for (let level = 1; level <= levelsFromXp; level++) xpNeeded += xpRequiredForLevel(level);
-  if (xpNeeded > run.kills * MAX_COMMON_XP + run.bossesDefeated * 6 * 14 + 50) flags.add("level_vs_xp");
+  if (xpNeeded > run.kills * MAX_COMMON_XP + run.bossesDefeated * 6 * 14 + stages * 5 * 14 + 50) flags.add("level_vs_xp");
 
   return [...flags];
 }

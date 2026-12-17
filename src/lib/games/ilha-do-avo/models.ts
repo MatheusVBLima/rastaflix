@@ -331,24 +331,23 @@ function makeCanvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingCo
   return [canvas, ctx];
 }
 
-/** Textura da latinha de Red Bull azul e prata. */
+/** O rótulo se repete nos dois lados da lata enquanto ela gira no mapa. */
 function createRedBullCanTexture(): THREE.CanvasTexture {
-  const [canvas, ctx] = makeCanvas(128, 128);
-  ctx.fillStyle = "#1d4ed8";
-  ctx.fillRect(0, 0, 64, 64);
-  ctx.fillRect(64, 64, 64, 64);
-
-  ctx.fillStyle = "#e2e8f0";
-  ctx.fillRect(64, 0, 64, 64);
-  ctx.fillRect(0, 64, 64, 64);
-
-  ctx.fillStyle = "#facc15";
-  ctx.beginPath();
-  ctx.arc(64, 64, 18, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.fillStyle = "#dc2626";
-  ctx.fillRect(46, 59, 36, 10);
+  const [canvas, ctx] = makeCanvas(512, 320);
+  ctx.fillStyle = "#d7edff";
+  ctx.fillRect(0, 0, 512, 320);
+  ctx.fillStyle = "#1746bd";
+  ctx.fillRect(0, 16, 512, 288);
+  ctx.fillStyle = "#ec2540";
+  ctx.fillRect(0, 66, 512, 86);
+  ctx.textAlign = "center";
+  ctx.font = "italic 900 80px Arial, sans-serif";
+  for (const x of [128, 384]) {
+    ctx.fillStyle = "#fff8e8";
+    ctx.fillText("RED", x, 137);
+    ctx.fillStyle = "#ffdf58";
+    ctx.fillText("BOY", x, 224);
+  }
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
