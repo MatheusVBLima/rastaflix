@@ -7,6 +7,7 @@ import { Award, Check, ChevronDown, Circle, Crown, Lock, Skull, Timer, TriangleA
 import { toast } from "sonner";
 import { buyGameSkin } from "@/actions/gameScoreActions";
 import { formatSnacks, POINTS_PER_SUSHI, SKINS, startWeaponRequirement, SUSHI_PER_BRUTUS } from "@/lib/games/ilha-do-avo/collection";
+import { HEROES, TALENTS } from "@/lib/games/ilha-do-avo/progression";
 import { LiveSnacks, SnackIllustration } from "./LiveSnacks";
 import { useGameCareer } from "./useGameCareer";
 import {
@@ -132,6 +133,9 @@ function RunRow({ run }: { run: GameScoreEntry }) {
         </span>
       </summary>
       <div className="space-y-3 bg-muted/20 px-4 py-3 pl-11 text-sm">
+        <p className="font-medium">
+          {HEROES[run.stats?.hero ?? "ovelhera"]?.name} · {TALENTS[run.stats?.talent ?? "neutro"]?.name}
+        </p>
         <dl className="grid grid-cols-2 gap-x-4 gap-y-2 sm:grid-cols-4">
           <div>
             <dt className="text-xs text-muted-foreground">Começou em</dt>
@@ -541,7 +545,7 @@ export function PlayerCareer({
             <Link href="/sign-in">Entrar</Link>
           </Button>
         </div>
-      ) : isError ? (
+      ) : isError || !data ? (
         <div className={cn("flex flex-col items-center gap-3 rounded-xl border bg-card px-6 py-8 text-center")}>
           <TriangleAlert className="size-7 text-amber-500" aria-hidden />
           <p className="font-medium">Não foi possível carregar sua carreira</p>
@@ -549,16 +553,15 @@ export function PlayerCareer({
             {isFetching ? "Tentando..." : "Tentar de novo"}
           </Button>
         </div>
-      ) : !data || data.totals.runs === 0 ? (
-        <div className="rounded-xl border bg-card px-6 py-8 text-center">
-          <p className="font-medium">Nenhuma partida registrada ainda</p>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Jogue uma partida: ela aparece aqui assim que terminar.
-          </p>
-        </div>
       ) : (
         <>
-          <CareerBody career={data} />
+          {data.recentRuns.length > 0 ? (
+            <CareerBody career={data} />
+          ) : (
+            <p className="text-sm text-muted-foreground">
+              Seu histórico começa quando você terminar a primeira partida. A maratona é um treino sem registro.
+            </p>
+          )}
           <Collection career={data} skinId={skinId} onSelectSkin={onSelectSkin} />
         </>
       )}
