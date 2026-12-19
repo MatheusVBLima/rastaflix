@@ -110,6 +110,39 @@ const illustrations = {
     <path fill="#f64372" d="M48 84 12 48C-6 22 29 0 48 27 67 0 102 22 84 48Z" />
     <path fill="#ffeb70" d="M54 25 30 54h15l-2 15 23-29H51z" strokeWidth="3" />
   </>,
+  brasao: <>
+    <path fill="#f5c542" d="M18 16h60v30c0 22-14 34-30 42-16-8-30-20-30-42Z" />
+    <path fill="#1e3a5f" d="M27 25h42v21c0 15-9 24-21 31-12-7-21-16-21-31Z" />
+    <path fill="#fde047" d="m48 31 4 10 11 1-8 7 2 11-9-5-9 5 2-11-8-7 11-1Z" strokeWidth="3" />
+    <path fill="#f5c542" d="m32 16 6-9 10 6 10-6 6 9Z" />
+  </>,
+  bot_live: <>
+    <path d="M48 11v12" />
+    <circle cx="48" cy="10" r="5" fill="#22d3ee" />
+    <rect fill="#1e293b" x="18" y="23" width="60" height="44" rx="14" />
+    <rect fill="#0ea5e9" x="26" y="33" width="44" height="20" rx="8" />
+    <circle cx="38" cy="43" r="4.5" fill="#fef08a" stroke="none" />
+    <circle cx="58" cy="43" r="4.5" fill="#fef08a" stroke="none" />
+    <path fill="#38bdf8" d="M10 38h8v14h-8zm68 0h8v14h-8z" />
+    <path fill="#34d399" d="m38 67-6 15 16-9 16 9-6-15Z" />
+  </>,
+  pano: <>
+    <path fill="#f59e0b" d="M14 26c16-10 34 8 52-4l16 32c-18 14-36-4-54 8Z" />
+    <path fill="#fde68a" d="M22 33c12-6 26 6 42-2l9 18c-14 8-28-4-42 3Z" strokeWidth="3" />
+    <path fill="none" stroke="#fff7ed" d="M29 44c9-2 17 4 27 1" strokeWidth="3.5" />
+    <path stroke="#fde047" d="m14 70 12-6m48-44 10-6" />
+  </>,
+  teclado: <>
+    <rect fill="#1e293b" x="8" y="24" width="80" height="48" rx="10" />
+    <rect fill="#38bdf8" x="16" y="32" width="12" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#facc15" x="32" y="32" width="12" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#34d399" x="48" y="32" width="12" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#f472b6" x="64" y="32" width="16" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#e2e8f0" x="16" y="46" width="15" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#e2e8f0" x="35" y="46" width="15" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#e2e8f0" x="54" y="46" width="26" height="10" rx="2" strokeWidth="3" />
+    <rect fill="#38bdf8" x="26" y="59" width="44" height="7" rx="2" strokeWidth="2.5" />
+  </>,
 };
 
 export function SkillArt({ id, className }: { id: WeaponId | PassiveId; className?: string }) {

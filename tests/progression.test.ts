@@ -19,7 +19,7 @@ test("infinito usa totais acumulados sem duplicar visitas, desbloqueios e medalh
   assert.deepEqual(distinctAdventures(runs), [endless]);
   const progress = careerProgress(runs);
   assert.deepEqual(progress.medals, ["2026-12"]);
-  assert.deepEqual(progress.heroes, ["ovelhera", "ovelhera_rasta", "ovelhera_raid"]);
+  assert.deepEqual(progress.heroes, ["ovelhera", "ovelhera_rasta", "ovelhera_carioca", "ovelhera_raid"]);
   assert.equal(progress.talents.length, 6);
   assert.ok(progress.stages.every(stage => stage.visits === 1 && stage.victories === 1));
   assert.deepEqual(careerProgress([invalid]).heroes, ["ovelhera"]);
@@ -36,12 +36,32 @@ test("treino libera a versão do Ovelhera da fase e preserva a ordem dos talento
 });
 
 test("saves antigos preservam a arma e só Ovelhera é jogável", () => {
-  assert.deepEqual(HERO_IDS.map(id => HEROES[id].name), ["Ovelhera clássico", "Ovelhera Rastafári", "Rasta Soberbo"]);
+  assert.deepEqual(HERO_IDS.map(id => HEROES[id].name), [
+    "Ovelhera clássico",
+    "Ovelhera Rastafári",
+    "Ovelhera da Orla",
+    "Rasta Soberbo",
+    "Ovelhera da Madrugada",
+  ]);
   assert.equal(restoreHero("evostt"), "ovelhera_rasta");
   assert.equal(HEROES[restoreHero("evostt")].weapon, "bilu");
   assert.equal(HEROES[restoreHero("surskity")].weapon, "raid");
+  assert.equal(HEROES.ovelhera_carioca.weapon, "brasao");
+  assert.equal(HEROES.ovelhera_madrugada.weapon, "bot_live");
   assert.equal(restoreHero(undefined), "ovelhera");
   for (const id of HERO_IDS) assert.equal(restoreHero(id), id);
+});
+
+test("Ovelhera da Madrugada libera ao vencer a campanha oficial no Difícil ou Pesadelo", () => {
+  assert.equal(careerProgress([win]).heroes.includes("ovelhera_madrugada"), false);
+  assert.equal(
+    careerProgress([{ ...win, difficulty: "hard" }]).heroes.includes("ovelhera_madrugada"),
+    true
+  );
+  assert.equal(
+    careerProgress([{ ...win, difficulty: "nightmare" }]).heroes.includes("ovelhera_madrugada"),
+    true
+  );
 });
 
 test("resultados pendentes migram as versões antigas sem aceitar outros chefes como herói", () => {
@@ -66,5 +86,5 @@ test("missões semanais acumulam apenas campanhas válidas e evoluções distint
   const second = { ...win, run_id: "c", loadout: { weapons: [{ id: "muro", evolved: true }] } };
   assert.equal(weeklyRewards([...runs, second]), 150);
   assert.equal(weeklyRewards([{ ...win, created_at: "2026-12-01T10:00:00Z" }]), 0);
-  assert.equal(weeklyRewards([...runs, { ...second, created_at: "2026-12-21T00:00:00Z" }]), 100);
+  assert.equal(weeklyRewards([...runs, { ...second, created_at: "2026-12-21T00:00:00Z" }]), 250);
 });

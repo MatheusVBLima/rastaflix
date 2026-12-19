@@ -8,6 +8,7 @@ import { fetchGameLeaderboard } from "@/lib/queries";
 import { queryKeys } from "@/lib/query-keys";
 import { DIFFICULTIES, MAP_DEFINITIONS } from "@/lib/games/ilha-do-avo/content";
 import { challengeWeekOf } from "@/lib/games/ilha-do-avo/challenge";
+import { seasonOf } from "@/lib/games/ilha-do-avo/season";
 import { GAME_SLUG, type MapId } from "@/lib/games/ilha-do-avo/types";
 import type { GameBoard, GameLeaderboardEntry } from "@/lib/types";
 import { Button } from "@/components/ui/button";
@@ -108,17 +109,11 @@ const BOARDS: { id: GameBoard; label: string; hint: string; empty: string }[] = 
   },
 ];
 
-/** Início do mês corrente (UTC), para o ranking do mês. */
-function monthStartIso(): string {
-  const now = new Date();
-  return new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1)).toISOString();
-}
-
 /** Comparação lado a lado entre a melhor partida do jogador e a de outro. */
-function CompareRow({ mine, theirs }: { mine: GameLeaderboardEntry; theirs: GameLeaderboardEntry }) {
+function CompareRow({ mine, theirs, board }: { mine: GameLeaderboardEntry; theirs: GameLeaderboardEntry; board: GameBoard }) {
   const rows: { label: string; a: number; b: number; format?: (n: number) => string; lowerWins?: boolean }[] = [
     { label: "Pontos", a: mine.score, b: theirs.score, format: (n) => n.toLocaleString("pt-BR") },
-    { label: "Tempo", a: mine.survival_seconds, b: theirs.survival_seconds, format: formatSurvivalTime, lowerWins: true },
+    { label: "Tempo", a: mine.survival_seconds, b: theirs.survival_seconds, format: formatSurvivalTime, lowerWins: board !== "endless" },
     { label: "Abates", a: mine.kills, b: theirs.kills },
     { label: "Nível", a: mine.level_reached, b: theirs.level_reached },
     { label: "Chefes", a: mine.bosses_defeated, b: theirs.bosses_defeated },
@@ -159,7 +154,7 @@ function mapName(id?: string | null): string {
 
 /** Até onde a partida foi: vitória, ou a fase em que terminou. */
 function ProgressCell({ entry, board }: { entry: GameLeaderboardEntry; board: GameBoard }) {
-  if (board === "endless") {
+  if (board === "endless" || entry.mode === "endless") {
     return <>{entry.bosses_defeated > 0 ? `${entry.bosses_defeated} chefes` : "-"}</>;
   }
   if (entry.outcome === "victory") {
@@ -369,9 +364,10 @@ export function GameLeaderboard({ currentUserId }: { currentUserId?: string | nu
   const [board, setBoard] = useState<GameBoard>("campaign");
   const boardInfo = BOARDS.find((b) => b.id === board)!;
   const week = board === "weekly" ? challengeWeekOf() : null;
+  const season = seasonOf();
   const [period, setPeriod] = useState<"all" | "month">("all");
   // O desafio semanal já tem o próprio período
-  const since = period === "month" && board !== "weekly" ? monthStartIso() : null;
+  const since = period === "month" && board !== "weekly" ? season.startsAtIso : null;
   const boardKey = since || week ? `${board}:${since ?? week}` : board;
   const { data: community } = useQuery({
     queryKey: ["games", GAME_SLUG, "community"],
@@ -462,6 +458,25 @@ export function GameLeaderboard({ currentUserId }: { currentUserId?: string | nu
         )}
       </div>
 
+      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-3.5 py-2.5 text-xs">
+        <div className="min-w-0">
+          <p className="font-semibold text-foreground">
+            Temporada {season.number} · {season.name}
+          </p>
+          <p className="text-muted-foreground">{season.subtitle}</p>
+        </div>
+        <div className="flex items-center gap-2">
+          <Badge variant="outline" className="tabular-nums">
+            {season.daysLeft === 1 ? "Falta 1 dia" : `Faltam ${season.daysLeft} dias`}
+          </Badge>
+          {board !== "weekly" && period !== "month" && (
+            <Button size="sm" variant="ghost" className="h-7 px-2 text-xs" onClick={() => setPeriod("month")}>
+              Ver ranking da temporada
+            </Button>
+          )}
+        </div>
+      </div>
+
       {community && (
         <p className="text-sm text-muted-foreground">
           {community.total.toLocaleString("pt-BR")} campanhas oficiais registradas · {community.victories.toLocaleString("pt-BR")} vitórias no total
@@ -523,7 +538,7 @@ export function GameLeaderboard({ currentUserId }: { currentUserId?: string | nu
                           canCompare ? () => setCompareId((id) => (id === entry.id ? null : entry.id)) : undefined
                         }
                       />
-                      {me && compareId === entry.id && <CompareRow mine={me} theirs={entry} />}
+                      {me && compareId === entry.id && <CompareRow mine={me} theirs={entry} board={board} />}
                     </Fragment>
                   );
                 })}

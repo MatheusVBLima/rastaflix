@@ -21,7 +21,9 @@ export type WeaponId =
   | "cadeira"
   | "bilu"
   | "raid"
-  | "muro";
+  | "muro"
+  | "brasao"
+  | "bot_live";
 
 export type PassiveId =
   | "velocidade_rasta"
@@ -31,7 +33,21 @@ export type PassiveId =
   | "capacete"
   | "conhecimento"
   | "plateia"
-  | "corte";
+  | "corte"
+  | "pano"
+  | "teclado";
+
+/** Combinações de armas que dão um bônus extra quando ambas estão na build. */
+export type SynergyId =
+  | "cantinho_fechado"
+  | "frequencia_alien"
+  | "pedrada_sonica"
+  | "sazon_explosivo"
+  | "esculacho_viral"
+  | "tropa_nobre";
+
+/** Modificadores aplicados às elites da horda (a partir de 90 s de partida). */
+export type EliteModifierId = "blindado" | "frenetico" | "vampirico" | "explosivo" | "escudo_aura";
 
 export type EnemyArchetypeId =
   | "evostt"
@@ -149,6 +165,9 @@ export interface EquippedSlotSnapshot {
 }
 
 export interface BossHudSnapshot {
+  readonly specials: number | null;
+  readonly guardTotal?: number;
+  readonly enraged?: boolean;
   readonly id: EnemyArchetypeId;
   readonly name: string;
   readonly title: string;
@@ -226,6 +245,12 @@ export interface RunLoadout {
 }
 
 export interface RunStats {
+  /** Nós da Árvore de Habilidades aplicados na partida (vazio em modos de regras fixas). */
+  readonly skills?: import("./skillTree").SkillNodeId[];
+  /** Mutadores de desafio ativos na partida (vazio em modos de regras fixas). */
+  readonly mutators?: import("./mutators").MutatorId[];
+  readonly elitesDefeated?: number;
+  readonly synergiesTriggered?: SynergyId[];
   readonly hero?: import("./progression").Hero;
   readonly talent?: import("./progression").Talent;
   /** Dano causado por habilidade (id da arma, ou "fechar_live"), maior primeiro */
@@ -292,6 +317,11 @@ export interface BossProgress {
   specialIndex: number;
   overclockTimer: number;
   overclockShot: number;
+  faltaShotsLeft?: number;
+  faltaShotTimer?: number;
+  brickGapOffset?: number;
+  cruzSecondTimer?: number;
+  cruzBaseAngle?: number;
 }
 
 export interface SavedEnemy {
@@ -317,6 +347,8 @@ export interface SavedEnemy {
   readonly radius: number;
   readonly attackCooldown: number;
   readonly isMiniboss?: boolean;
+  readonly isElite?: boolean;
+  readonly eliteMod?: EliteModifierId;
   readonly hasteRemaining?: number;
 }
 
@@ -330,9 +362,16 @@ export interface SavedPickup {
 }
 
 export interface CombatSnapshot {
+  reviveUsed?: boolean;
+  mapEventDone?: boolean;
+  elitesDefeated?: number;
+  synergiesTriggered?: SynergyId[];
   nextId: number;
   invuln: number;
   idle: number;
+  anchorX?: number;
+  anchorZ?: number;
+  campSeconds?: number;
   hits: number;
   chilled: number;
   echo: number;
@@ -345,6 +384,7 @@ export interface CombatSnapshot {
     vx: number; vz: number; damage: number; radius: number; knockback: number; life: number;
     volley?: import("./combatBalance").Volley;
     pierceLeft: number; bouncesLeft: number; hitIds: number[]; targetEnemyId: number | null; speed: number;
+    viral?: boolean;
   }[];
   bolts: {
     x: number; z: number; vx: number; vz: number; damage: number; radius: number; life: number;
@@ -362,6 +402,10 @@ export interface CombatSnapshot {
 
 /** Campos opcionais preservam os saves anteriores à retomada de combate. */
 export interface SavedRun {
+  /** Nós da Árvore de Habilidades fixados no início da partida. */
+  readonly skills?: import("./skillTree").SkillNodeId[];
+  /** Mutadores de desafio ativos na partida. */
+  readonly mutators?: import("./mutators").MutatorId[];
   readonly combat?: CombatSnapshot;
   readonly version: number;
   readonly rulesVersion: number;
@@ -428,6 +472,7 @@ export interface HudSnapshot {
   readonly hero: import("./progression").Hero;
   readonly talent: import("./progression").Talent;
   readonly startWeapon: WeaponId;
+  readonly startMapId?: MapId;
   readonly bossRush: boolean;
   readonly trial: Readonly<import("./heroTrial").TrialStats> | null;
   readonly phase: GamePhase;
@@ -458,9 +503,21 @@ export interface HudSnapshot {
   readonly challengeWeek: string | null;
   readonly objective: ObjectiveSnapshot | null;
   readonly boss: BossHudSnapshot | null;
+  readonly miniboss?: { readonly name: string; readonly hp: number; readonly maxHp: number } | null;
+  readonly activeSynergies?: SynergyId[];
+  readonly reviveReady?: boolean;
+  readonly activeSkillCount?: number;
+  readonly mutators?: import("./mutators").MutatorId[];
+  readonly accessibility?: import("./accessibility").AccessibilitySettings;
   readonly portal: PortalSnapshot | null;
   readonly minimap: MinimapSnapshot;
-  readonly speech: { speaker: string; line: string } | null;
+  readonly speech: {
+    speaker: string;
+    line: string;
+    kind: "dialogue" | "skill" | "clear";
+    /** Posição da cabeça do chefe em % da arena. Ausente após sua derrota. */
+    anchor?: { x: number; y: number; feetY: number };
+  } | null;
   readonly banner: FloatingBanner | null;
   readonly damageNumbers: DamageNumberSnapshot[];
   readonly summary: RunSummary | null;

@@ -2,10 +2,16 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   MISSION_REWARD,
+  MISSION_REWARD_V2,
+  WEEKLY_REWARD_LEGACY,
+  WEEKLY_REWARD_V2,
   missionCoins,
   missionDay,
   missionsOf,
   missionStatus,
+  weeklyMissions,
+  weeklyRewards,
+  weeklyTemplatesOf,
   type MissionRun,
 } from "@/lib/games/ilha-do-avo/missions";
 
@@ -61,4 +67,25 @@ test("moedas de missão somam por dia, sem contar a mesma missão duas vezes", (
 
 test("o dia da missão é contado em UTC", () => {
   assert.equal(missionDay("2026-12-15T23:30:00-03:00"), "2026-12-16");
+});
+
+test("recompensas ajustadas valem a partir do corte sem alterar o histórico anterior", () => {
+  assert.equal(missionCoins([perfect("2026-12-18T12:00:00Z")]), 3 * MISSION_REWARD);
+  assert.equal(missionCoins([perfect("2026-12-19T12:00:00Z")]), 3 * MISSION_REWARD_V2);
+  assert.equal(weeklyMissions([], "2026-W51")[0]!.reward, WEEKLY_REWARD_LEGACY);
+  assert.equal(weeklyMissions([], "2026-W52")[0]!.reward, WEEKLY_REWARD_V2);
+  const w51Run = perfect("2026-12-16T12:00:00Z");
+  const w52Run = perfect("2026-12-22T12:00:00Z");
+  assert.equal(weeklyRewards([w51Run]), 2 * WEEKLY_REWARD_LEGACY);
+  assert.equal(weeklyRewards([w52Run]), 2 * WEEKLY_REWARD_V2);
+});
+
+test("missões semanais rotacionam 3 objetivos distintos a partir de 2026-W53", () => {
+  const w53 = weeklyTemplatesOf("2026-W53").map((t) => t.id);
+  const w01 = weeklyTemplatesOf("2027-W01").map((t) => t.id);
+  const w02 = weeklyTemplatesOf("2027-W02").map((t) => t.id);
+  assert.equal(w53.length, 3);
+  assert.equal(new Set(w53).size, 3);
+  assert.deepEqual(weeklyTemplatesOf("2026-W53").map((t) => t.id), w53);
+  assert.ok(new Set([w53.join(), w01.join(), w02.join()]).size > 1);
 });

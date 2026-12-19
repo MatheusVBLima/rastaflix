@@ -1,5 +1,6 @@
 import { ENEMY_ARCHETYPES, EVOLUTIONS, MAP_DEFINITIONS, WEAPON_DEFINITIONS } from "./content";
-import { MAP_IDS, type WeaponId } from "./types";
+import { mutatorSushiBonusPct } from "./mutators";
+import { MAP_IDS, type DifficultyId, type WeaponId } from "./types";
 
 /**
  * Progressão permanente do Ovelhera Survivors. Nada aqui muda o poder do personagem:
@@ -14,11 +15,17 @@ export interface CollectionRun {
   outcome?: string | null;
   start_map?: string | null;
   reached_map?: string | null;
+  difficulty?: string | null;
+  challenge_week?: string | null;
   bosses_defeated?: number;
   score: number;
   verified?: boolean;
   loadout?: { weapons: { id: string; evolved: boolean }[] } | null;
-  stats?: { damageTaken?: { source: string; amount: number }[] } | null;
+  stats?: {
+    damageTaken?: { source: string; amount: number }[];
+    skills?: readonly string[];
+    mutators?: readonly string[];
+  } | null;
 }
 
 export interface SkinDefinition {
@@ -26,6 +33,8 @@ export interface SkinDefinition {
   readonly name: string;
   readonly description: string;
   readonly cost: number;
+  /** Quando presente, o visual é recompensa de conquista/dificuldade (não comprável com moedas). */
+  readonly earnedBy?: "nightmare";
   /** Cores multiplicadas sobre as texturas originais (0xffffff = sem alteração) */
   readonly shirt: number;
   readonly shorts: number;
@@ -80,6 +89,16 @@ export const SKINS: readonly SkinDefinition[] = [
     shorts: 0xffffff,
     hair: 0xe9dfc4,
   },
+  {
+    id: "pesadelo_real",
+    name: "Manto do Pesadelo",
+    description: "Recompensa exclusiva por zerar a campanha oficial no Pesadelo.",
+    cost: 0,
+    earnedBy: "nightmare",
+    shirt: 0x7f1d1d,
+    shorts: 0x18181b,
+    hair: 0xfbbf24,
+  },
 ];
 
 export function skinById(id: string | null | undefined): SkinDefinition {
@@ -108,6 +127,17 @@ export function sushiForScore(points: number) {
   return Math.floor(Math.max(0, points) / POINTS_PER_SUSHI);
 }
 
+/** Sushis de uma partida, aplicando bônus de árvore (Vale-Brutus) e mutadores ativos. */
+export function sushiForRun(
+  points: number,
+  skills?: readonly string[] | null,
+  mutators?: readonly string[] | null
+) {
+  const base = sushiForScore(points);
+  const bonusPct = (skills?.includes("caos_lanchassos") ? 15 : 0) + mutatorSushiBonusPct(mutators);
+  return bonusPct > 0 ? Math.floor((base * (100 + bonusPct)) / 100) : base;
+}
+
 /**
  * Moedas ganhas no histórico. A continuação no infinito repete os pontos da
  * campanha que a originou, então só conta o que foi feito a mais.
@@ -121,9 +151,77 @@ export function coinsEarned(allRuns: CollectionRun[]): number {
   let coins = 0;
   for (const run of runs) {
     const base = run.mode === "endless" ? (campaignScore.get(run.run_id ?? "") ?? run.score) : 0;
-    coins += sushiForScore(run.score - base);
+    coins += sushiForRun(run.score - base, run.stats?.skills, run.stats?.mutators);
   }
   return coins;
+}
+
+export interface DifficultyClearReward {
+  readonly difficulty: DifficultyId;
+  readonly title: string;
+  readonly bounty: number;
+  readonly rewardDetail: string;
+  readonly unlocked: boolean;
+}
+
+const DIFFICULTY_REWARD_DEFS: readonly Omit<DifficultyClearReward, "unlocked">[] = [
+  {
+    difficulty: "normal",
+    title: "Sobrevivente da Ilha",
+    bounty: 300,
+    rewardDetail: "Título + 30 Brutus de bônus único.",
+  },
+  {
+    difficulty: "hard",
+    title: "Veterano do Muro",
+    bounty: 750,
+    rewardDetail: "Título + 75 Brutus + Ovelhera da Madrugada.",
+  },
+  {
+    difficulty: "nightmare",
+    title: "Lenda do Pesadelo",
+    bounty: 1500,
+    rewardDetail: "Título + 150 Brutus + visual exclusivo Manto do Pesadelo.",
+  },
+];
+
+function officialCampaignWins(allRuns: CollectionRun[]): CollectionRun[] {
+  return allRuns.filter(
+    (run) =>
+      run.verified !== false &&
+      run.mode === "campaign" &&
+      run.outcome === "victory" &&
+      run.start_map === MAP_IDS[0] &&
+      !run.challenge_week
+  );
+}
+
+/** Marcos de primeira vitória na campanha oficial por dificuldade. */
+export function difficultyClearRewards(allRuns: CollectionRun[]): DifficultyClearReward[] {
+  const wins = officialCampaignWins(allRuns);
+  const cleared = new Set(wins.map((run) => run.difficulty ?? "normal"));
+  return DIFFICULTY_REWARD_DEFS.map((def) => ({
+    ...def,
+    unlocked:
+      def.difficulty === "normal"
+        ? cleared.has("normal") || cleared.has("hard") || cleared.has("nightmare")
+        : def.difficulty === "hard"
+          ? cleared.has("hard") || cleared.has("nightmare")
+          : cleared.has("nightmare"),
+  }));
+}
+
+/** Bônus únicos em Sushis por zerar a campanha oficial em cada dificuldade (até 2.550 Sushis). */
+export function difficultyBonusCoins(allRuns: CollectionRun[]): number {
+  return difficultyClearRewards(allRuns).reduce((sum, r) => sum + (r.unlocked ? r.bounty : 0), 0);
+}
+
+/** Visuais de prestígio liberados sem compra direta (ex.: Manto do Pesadelo). */
+export function unlockedPrestigeSkins(allRuns: CollectionRun[]): string[] {
+  const nightmareCleared = difficultyClearRewards(allRuns).some(
+    (r) => r.difficulty === "nightmare" && r.unlocked
+  );
+  return nightmareCleared ? ["pesadelo_real"] : [];
 }
 
 /** Armas liberadas como arma inicial: a Pedra, e toda arma cuja evolução já foi descoberta. */

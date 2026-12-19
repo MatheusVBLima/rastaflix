@@ -1,12 +1,15 @@
+import { RED_BOY_REGEN } from "./combatBalance";
 import type {
   DifficultyDefinition,
   DifficultyId,
+  EliteModifierId,
   EnemyArchetypeDefinition,
   EnemyArchetypeId,
   MapDefinition,
   MapId,
   PassiveDefinition,
   PassiveId,
+  SynergyId,
   WeaponDefinition,
   WeaponId,
 } from "./types";
@@ -242,9 +245,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
     maxLevel: 5,
     levelDescriptions: [
       "Libera uma onda de surto ao seu redor causando dano em área.",
-      "O raio sobe para 6,2 m e o dano passa de 29 para 39.",
+      "O raio sobe para 6,2 m e o dano passa de 34 para 44.",
       "Pulsos mais frequentes com empurrão em toda a área.",
-      "Raio expandido + dano crítico aumentado.",
+      "Raio expandido + 25% de chance de dano crítico.",
       "Surto máximo: explosão gigante de alta frequência ao redor.",
     ],
   },
@@ -259,9 +262,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
     levelDescriptions: [
       "Dispara um cone sonoro grave na direção do inimigo mais próximo.",
       "Cone mais largo e empurrão bem mais forte.",
-      "Mais alcance e 47 de dano sísmico.",
+      "Mais alcance e 54 de dano sísmico.",
       "Gera eco duplo (frente e costas) em cada disparo.",
-      "Ondas mais largas com alcance de 20 metros e recarga de 1,12 s.",
+      "Ondas mais largas com alcance de 20 m, 78 de dano e recarga de 1,12 s.",
     ],
   },
   professor_maconha: {
@@ -289,9 +292,9 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
     accentHex: 0xfacc15,
     maxLevel: 5,
     levelDescriptions: [
-      "Faz cair 2 meteoros de tempero mineiro ao redor causando explosão.",
-      "Cai 3 impactos de tempero com área maior.",
-      "Cada impacto passa a causar 52 de dano.",
+      "Faz chover tempero mineiro em duas áreas, com uma explosão em cada uma.",
+      "A chuva atinge 3 áreas maiores.",
+      "Cada impacto passa a causar 54 de dano (20% chance de crítico).",
       "A chuva ganha um quarto impacto.",
       "Tempestade de Sazon com 6 impactos em sequência.",
     ],
@@ -314,27 +317,49 @@ export const WEAPON_DEFINITIONS: Record<WeaponId, WeaponDefinition> = {
   },
   cadeira: {
     id: "cadeira", name: "Cadeira do Cantinho", shortName: "Cadeira", color: "#fb923c", accentHex: 0xfb923c,
-    tagline: "Abre caminho com uma cadeirada em leque.", maxLevel: 5,
+    tagline: "Abre caminho com uma cadeirada em leque. Crítico garantido em alvos lentos (com Muro).", maxLevel: 5,
     levelDescriptions: Array.from({ length: 5 }, (_, i) =>
-      `Empurra inimigos à frente e causa ${40 + 14 * i} de dano num arco de ${6 + i} m.`),
+      `Empurra inimigos à frente e causa ${40 + 14 * i} de dano num arco de ${6 + i} m. Crítico em lentos com Muro.`),
   },
   bilu: {
     id: "bilu", name: "Sinal do Bilu", shortName: "Bilu", color: "#67e8f9", accentHex: 0x67e8f9,
-    tagline: "Uma descarga alienígena salta entre inimigos próximos.", maxLevel: 5,
+    tagline: "Descarga alienígena em cadeia. Crítico garantido em alvos lentos (com Prof. Maconha).", maxLevel: 5,
     levelDescriptions: Array.from({ length: 5 }, (_, i) =>
-      `Liga até ${3 + i} alvos com raios de ${31 + i * 9} de dano. Cada salto alcança 8 m.`),
+      `Liga até ${4 + i} alvos com raios de ${31 + i * 9} de dano (10 m/salto). Crítico em lentos com Prof. Maconha.`),
   },
   raid: {
     id: "raid", name: "Raid do Chat", shortName: "Raid", color: "#f472b6", accentHex: 0xf472b6,
-    tagline: "O chat foca o alvo mais ferido e espalha o impacto.", maxLevel: 5,
+    tagline: "O chat foca chefes ou o alvo mais ferido e espalha o impacto.", maxLevel: 5,
     levelDescriptions: Array.from({ length: 5 }, (_, i) =>
-      `Causa ${54 + 17 * i} de dano ao alvo e metade aos vizinhos num raio de ${3 + i * 0.5} m.`),
+      `Causa ${54 + 17 * i} de dano ao alvo prioritário e metade aos vizinhos num raio de ${(3.5 + (i + 1) * 0.6).toFixed(1).replace(".", ",")} m.`),
   },
   muro: {
     id: "muro", name: "Muro do Discord", shortName: "Muro", color: "#a5b4fc", accentHex: 0xa5b4fc,
-    tagline: "Uma faixa atravessa a horda e freia os perseguidores.", maxLevel: 5,
+    tagline: "Uma faixa atravessa, empurra e freia os perseguidores.", maxLevel: 5,
     levelDescriptions: Array.from({ length: 5 }, (_, i) =>
-      `Varre uma faixa de ${4 + i} m de largura, causa ${42 + i * 14} de dano e reduz a velocidade por 1 s.`),
+      `Varre uma faixa de ${5 + i} m de largura, causa ${42 + i * 14} de dano, empurra e reduz a velocidade por 1 s.`),
+  },
+  brasao: {
+    id: "brasao", name: "Brasão da Live", shortName: "Brasão", color: "#fbbf24", accentHex: 0xfbbf24,
+    tagline: "Escudos dourados giram em volta do Ovelhera e empurram quem chegar perto.", maxLevel: 5,
+    levelDescriptions: [
+      "2 brasões giram por 2,8 s em volta do Ovelhera e causam 26 de dano por contato.",
+      "Dano 34, 3,2 s de duração e raio de 4,5 m.",
+      "3 brasões, 42 de dano e 3,6 s de duração.",
+      "Dano 52, 4 s de duração e raio de 5,1 m.",
+      "4 brasões, 62 de dano e 4,4 s de duração.",
+    ],
+  },
+  bot_live: {
+    id: "bot_live", name: "Bot da Live", shortName: "Bot", color: "#34d399", accentHex: 0x34d399,
+    tagline: "Drones do chat miram em chefes e haters e atravessam a fila com raios.", maxLevel: 5,
+    levelDescriptions: [
+      "Chama 1 bot por 7 s que dispara um raio (22 de dano) a cada 0,82 s.",
+      "Dano 29, disparos a cada 0,76 s e 7,8 s de duração.",
+      "Até 2 bots ao mesmo tempo, dano 36 e 8,5 s de duração.",
+      "Dano 44, disparos a cada 0,64 s e 9,2 s de duração.",
+      "Até 3 bots, dano 52 e 10 s de duração. Os raios atravessam 2 inimigos.",
+    ],
   },
 };
 
@@ -360,16 +385,12 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
     id: "estoque_redbull",
     name: "Estoque de Red Boy",
     shortName: "Red Boy+",
-    tagline: "Mais vida máxima e regeneração constante.",
+    tagline: "Mais vida máxima e regeneração durante o combate.",
     color: "#2563eb",
     maxLevel: 5,
-    levelDescriptions: [
-      "+25 HP máximo e +0.4 HP/s de regeneração.",
-      "+50 HP máximo e +0.8 HP/s de regeneração.",
-      "+75 HP máximo e +1.2 HP/s de regeneração.",
-      "+100 HP máximo e +1.6 HP/s de regeneração.",
-      "+125 HP máximo e +2.0 HP/s de regeneração.",
-    ],
+    levelDescriptions: [1, 2, 3, 4, 5].map(level =>
+      `+${level * 25} HP máximo e +${(level * RED_BOY_REGEN).toFixed(2).replace(".", ",")} HP/s em combate.`
+    ),
   },
   ima_xp: {
     id: "ima_xp",
@@ -389,22 +410,22 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
   capacete: {
     id: "capacete", name: "Capacete do Markaum", shortName: "Capacete", color: "#facc15",
     tagline: "Amortece os impactos da horda.", maxLevel: 5,
-    levelDescriptions: [4, 8, 12, 16, 20].map((n) => `Reduz em ${n}% o dano recebido.`),
+    levelDescriptions: [5, 10, 15, 20, 25].map((n) => `Reduz em ${n}% o dano recebido.`),
   },
   conhecimento: {
     id: "conhecimento", name: "Busquem Conhecimento", shortName: "Conhecimento", color: "#5eead4",
     tagline: "Revela o ponto fraco dos chefes e minibosses.", maxLevel: 5,
-    levelDescriptions: [5, 10, 15, 20, 25].map((n) => `+${n}% de dano contra chefes e minibosses.`),
+    levelDescriptions: [8, 16, 24, 32, 40].map((n) => `+${n}% de dano contra chefes e minibosses.`),
   },
   plateia: {
     id: "plateia", name: "Plateia Fiel", shortName: "Plateia", color: "#f9a8d4",
     tagline: "O combo mantém o chat na live.", maxLevel: 5,
-    levelDescriptions: [3, 6, 9, 12, 15].map((n) => `+${n}% de dano enquanto o combo estiver em 10 ou mais.`),
+    levelDescriptions: [5, 10, 15, 20, 25].map((n) => `+${n}% de dano enquanto o combo estiver em 10 ou mais.`),
   },
   corte: {
     id: "corte", name: "Corte da Live", shortName: "Corte", color: "#c4b5fd",
-    tagline: "Finaliza inimigos comuns com pouca vida.", maxLevel: 5,
-    levelDescriptions: [4, 8, 12, 16, 20].map((n) => `Elimina o inimigo comum se o golpe deixar até ${n}% de vida.`),
+    tagline: "Finaliza inimigos comuns e pune chefes feridos.", maxLevel: 5,
+    levelDescriptions: [4, 8, 12, 16, 20].map((n, i) => `Elimina comuns até ${n}% de vida e dá +${(i + 1) * 8}% de dano em chefes abaixo de 30% HP.`),
   },
   hype_live: {
     id: "hype_live",
@@ -414,12 +435,22 @@ export const PASSIVE_DEFINITIONS: Record<PassiveId, PassiveDefinition> = {
     color: "#f43f5e",
     maxLevel: 5,
     levelDescriptions: [
-      "-10% tempo de recarga das armas.",
+      "-7% tempo de recarga das armas.",
+      "-13% tempo de recarga das armas.",
       "-19% tempo de recarga das armas.",
-      "-27% tempo de recarga das armas.",
-      "-34% tempo de recarga das armas.",
-      "-40% tempo de recarga das armas.",
+      "-24% tempo de recarga das armas.",
+      "-28% tempo de recarga das armas.",
     ],
+  },
+  pano: {
+    id: "pano", name: "Passar Pano", shortName: "Área", color: "#fde68a",
+    tagline: "Aumenta o tamanho de explosões, nuvens, faixas e escudos.", maxLevel: 5,
+    levelDescriptions: [8, 16, 24, 32, 40].map((n) => `+${n}% de raio e largura nas armas de área.`),
+  },
+  teclado: {
+    id: "teclado", name: "Tecladinho da Live", shortName: "Crítico", color: "#a7f3d0",
+    tagline: "Aumenta a chance de crítico de todas as armas.", maxLevel: 5,
+    levelDescriptions: [6, 12, 18, 24, 30].map((n) => `+${n}% de chance de crítico (1,5×). Críticos de sinergia viram 1,75×.`),
   },
 };
 
@@ -449,7 +480,7 @@ export const DIFFICULTIES: Record<DifficultyId, DifficultyDefinition> = {
     label: "Pesadelo",
     description: "Hordas maiores, golpes que doem e chefes resistentes. Pontuação x2,2.",
     enemyHp: 1.55,
-    enemyDamage: 1.48,
+    enemyDamage: 1.38,
     enemySpeed: 1.12,
     spawnRate: 1.25,
     scoreMultiplier: 2.2,
@@ -471,19 +502,53 @@ export const BANISHES_PER_RUN = 2;
 export const PASSIVE_REQUIRED = 2;
 
 export const EVOLUTIONS: Record<WeaponId, { passive: PassiveId; name: string; effect: string }> = {
-  cadeira: { passive: "capacete", name: "Giro da Cadeira", effect: "A cadeirada acerta em todas as direções." },
-  bilu: { passive: "conhecimento", name: "Contato Imediato", effect: "A descarga atinge até 12 inimigos e cada salto alcança 14 m." },
-  raid: { passive: "plateia", name: "Chat em Peso", effect: "A explosão da raid causa dano integral a todos os vizinhos." },
-  muro: { passive: "corte", name: "Muro de Volta", effect: "A varredura também alcança os inimigos atrás do Ovelhera." },
-  pedra: { passive: "velocidade_rasta", name: "Avalanche", effect: "Dispara 6 pedras em leque. Cada uma atravessa até 4 inimigos." },
+  cadeira: { passive: "capacete", name: "Giro da Cadeira", effect: "A cadeirada acerta 360° em volta e causa +20% de dano." },
+  bilu: { passive: "conhecimento", name: "Contato Imediato", effect: "Atinge até 12 inimigos (14 m) e causa +25% de dano no primeiro alvo." },
+  raid: { passive: "plateia", name: "Chat em Peso", effect: "Causa +25% de dano, explosão integral nos vizinhos e empurrão." },
+  muro: { passive: "corte", name: "Muro de Volta", effect: "Varre frente e costas com +25% de dano e lentidão de 1,6 s." },
+  pedra: { passive: "velocidade_rasta", name: "Avalanche", effect: "Dispara 6 pedras em leque que atravessam 4 inimigos (+15% dano)." },
   surto: { passive: "estoque_redbull", name: "Surto Duplo", effect: "Um segundo pulso explode após 0,45 s com metade do dano." },
-  engrossar_voz: { passive: "hype_live", name: "Coro da Live", effect: "A voz também atinge os dois lados do Ovelhera." },
-  professor_maconha: { passive: "ima_xp", name: "Recreio", effect: "A primeira nuvem acompanha o Ovelhera e retarda perseguidores." },
-  chuva_tempero: { passive: "hype_live", name: "Tempero em Dobro", effect: "Mais 3 impactos por chuva, com explosões 25% maiores." },
-  esculacho: { passive: "velocidade_rasta", name: "Sem Freio", effect: "Os orbes saltam até 7 vezes e viajam 40% mais rápido." },
+  engrossar_voz: { passive: "hype_live", name: "Coro da Live", effect: "Dispara nos quatro lados com +20% de dano." },
+  professor_maconha: { passive: "ima_xp", name: "Recreio", effect: "Adiciona uma aura fixa no Ovelhera sem perder a nuvem no alvo (+20% dano)." },
+  chuva_tempero: { passive: "hype_live", name: "Tempero em Dobro", effect: "Mais 3 impactos por chuva, explosões 25% maiores e +15% chance de crítico." },
+  esculacho: { passive: "velocidade_rasta", name: "Sem Freio", effect: "Os orbes saltam 7 vezes, viajam 40% mais rápido e causam +20% de dano." },
+  brasao: { passive: "pano", name: "Brasão Real", effect: "Seis brasões giram sem parar, 35% mais rápidos e +25% de dano, e barram um disparo inimigo comum a cada 0,9 s." },
+  bot_live: { passive: "teclado", name: "Exército de Bots", effect: "Até 4 bots disparam raios duplos (+25% de dano) e explodem em 5 m (90 de dano) ao sumir." },
 };
 
 export const PASSIVE_LIST: readonly PassiveDefinition[] = Object.values(PASSIVE_DEFINITIONS);
+
+export interface SynergyDefinition {
+  readonly id: SynergyId;
+  readonly name: string;
+  readonly weapons: readonly [WeaponId, WeaponId];
+  readonly detail: string;
+  readonly color: string;
+}
+
+/** Combinações automáticas: basta ter as duas armas equipadas. */
+export const SYNERGIES: readonly SynergyDefinition[] = [
+  { id: "cantinho_fechado", name: "Cantinho Fechado", weapons: ["cadeira", "muro"],
+    detail: "A Cadeira causa crítico em inimigos freados pelo Muro.", color: "#fb923c" },
+  { id: "frequencia_alien", name: "Frequência Alienígena", weapons: ["bilu", "professor_maconha"],
+    detail: "O Bilu causa crítico em inimigos freados pela névoa do Professor.", color: "#67e8f9" },
+  { id: "pedrada_sonica", name: "Pedrada Sônica", weapons: ["pedra", "engrossar_voz"],
+    detail: "Quem levou a voz fica abalado por 2,2 s. A pedra que acerta um alvo abalado estilhaça 2,8 m em volta com +45% de dano.", color: "#a855f7" },
+  { id: "sazon_explosivo", name: "Sazon Explosivo", weapons: ["chuva_tempero", "surto"],
+    detail: "O Surto logo após uma explosão de tempero causa +20% de dano e recarrega 0,25 s mais rápido.", color: "#f97316" },
+  { id: "esculacho_viral", name: "Esculacho Viral", weapons: ["esculacho", "raid"],
+    detail: "A Raid marca os alvos por 2,5 s. Orbes que acertam marcados causam +25% de dano e ganham +1 salto.", color: "#f472b6" },
+  { id: "tropa_nobre", name: "Tropa Nobre", weapons: ["brasao", "bot_live"],
+    detail: "Com um bot a até 12 m, os brasões giram 25% mais rápido e os bots disparam 20% mais rápido.", color: "#34d399" },
+];
+
+export const ELITE_MODIFIER_INFO: Record<EliteModifierId, { name: string; detail: string; color: string }> = {
+  blindado: { name: "Blindado", detail: "+55% de vida e −35% de dano sem crítico. Críticos furam a armadura.", color: "#f59e0b" },
+  frenetico: { name: "Frenético", detail: "+35% de velocidade e ataques à distância mais rápidos, mas −15% de vida.", color: "#ef4444" },
+  vampirico: { name: "Vampírico", detail: "Recupera vida ao ferir o Ovelhera e cura os aliados em volta. Solta XP extra.", color: "#c026d3" },
+  explosivo: { name: "Explosivo", detail: "Ao cair, deixa uma explosão marcada no chão. Saia da área.", color: "#fb923c" },
+  escudo_aura: { name: "Escudo de Aura", detail: "Os inimigos comuns próximos levam −25% de dano enquanto ele estiver de pé.", color: "#38bdf8" },
+};
 
 const stageBoss = {
   isBoss: true, role: "boss", baseHp: 2240, damage: 18, radius: 0.8, xpValue: 0, scoreValue: 1200,
@@ -586,7 +651,7 @@ export const ENEMY_ARCHETYPES: Record<EnemyArchetypeId, EnemyArchetypeDefinition
     role: "boss",
     baseHp: 1350,
     speed: 3.9,
-    damage: 26,
+    damage: 36,
     radius: 1.55,
     xpValue: 80,
     scoreValue: 5000,
@@ -608,10 +673,14 @@ export const HORDE_BY_MAP: Record<MapId, readonly EnemyArchetypeId[]> = {
   sao_luis: ["fubass", "evangelion", "zkug", "pastor_binaldo", "tecladista"],
 };
 
-/** Curva de XP necessária por nível (ritmo estilo Vampire Survivors). */
-export function xpRequiredForLevel(level: number): number {
-  // Curva mais íngreme (inspirada no Vampire Survivors: custo cresce de forma linear+ a cada nível).
-  // As primeiras duas escolhas chegam cedo para que o jogador monte sua combinação.
+/** Custo mínimo compatível com as partidas salvas antes do ajuste de progressão. */
+export function minimumXpForLevel(level: number): number {
   const progress = Math.max(0, level - 1);
   return Math.round(8 + progress * 6 + progress ** 1.5 * 2.6 + Math.max(0, progress - 14) ** 2 * 1.58);
+}
+
+/** Depois das cartas iniciais, distribui as melhorias pelas cinco cidades. */
+export function xpRequiredForLevel(level: number): number {
+  const extra = Math.min(900, Math.max(0, level - 10) * 32);
+  return minimumXpForLevel(level) + extra;
 }

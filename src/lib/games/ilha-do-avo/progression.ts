@@ -1,12 +1,35 @@
 import { MAP_IDS, type WeaponId } from "./types";
 
-export const HERO_IDS = ["ovelhera", "ovelhera_rasta", "ovelhera_raid"] as const;
+export const HERO_IDS = [
+  "ovelhera",
+  "ovelhera_rasta",
+  "ovelhera_carioca",
+  "ovelhera_raid",
+  "ovelhera_madrugada",
+] as const;
 export type Hero = typeof HERO_IDS[number];
-export const HEROES = {
+
+export interface HeroMetadata {
+  readonly name: string;
+  readonly stage: number;
+  readonly weapon: WeaponId | null;
+  readonly detail: string;
+  readonly minDifficulty?: "hard" | "nightmare";
+}
+
+export const HEROES: Record<Hero, HeroMetadata> = {
   ovelhera: { name: "Ovelhera clássico", stage: 0, weapon: null, detail: "Escolha sua arma inicial entre as que já descobriu." },
-  ovelhera_rasta: { name: "Ovelhera Rastafári", stage: 1, weapon: "bilu", detail: "Causa 12% mais dano aos chefes e 5% menos à horda." },
-  ovelhera_raid: { name: "Rasta Soberbo", stage: 4, weapon: "raid", detail: "A Camisa da Soberba reduz a recarga em 12% com combo de 10 ou mais. Abaixo disso, a recarga aumenta 4%." },
-} as const satisfies Record<Hero, { name: string; stage: number; weapon: WeaponId | null; detail: string }>;
+  ovelhera_rasta: { name: "Ovelhera Rastafári", stage: 1, weapon: "bilu", detail: "Causa 12% mais dano aos chefes." },
+  ovelhera_carioca: { name: "Ovelhera da Orla", stage: 3, weapon: "brasao", detail: "+15% de área nas habilidades e +8% de velocidade com combo de 15 ou mais." },
+  ovelhera_raid: { name: "Rasta Soberbo", stage: 4, weapon: "raid", detail: "A Camisa da Soberba reduz a recarga em 10% com combo de 10 ou mais. Abaixo disso, a recarga aumenta 4%." },
+  ovelhera_madrugada: {
+    name: "Ovelhera da Madrugada",
+    stage: 0,
+    minDifficulty: "hard",
+    weapon: "bot_live",
+    detail: "+12% de chance de crítico e +15% de dano em evoluções e sinergias. Começa com -10 de HP máximo.",
+  },
+};
 
 // A primeira versão gravava o ID do chefe nas preferências, nos saves e nos resultados.
 export const LEGACY_HERO_IDS = ["evostt", "surskity"] as const;
@@ -28,7 +51,7 @@ export const TALENTS = {
 } as const;
 
 type History = {
-  created_at?: string; challenge_week?: string | null;
+  created_at?: string; challenge_week?: string | null; difficulty?: string | null;
   verified?: boolean; run_id?: string | null; mode?: string | null; outcome?: string | null;
   start_map?: string | null; reached_map?: string | null; bosses_defeated: number;
 };
@@ -56,14 +79,27 @@ export function careerProgress(history: History[]) {
   let path = 0;
   while (stages[path]?.victories) path++;
   const medals = new Set<string>();
+  let wonHardOrNightmare = false;
   for (const run of history) {
-    if (run.created_at && run.verified !== false && run.mode === "campaign" && !run.challenge_week &&
-        run.outcome === "victory" && run.start_map === MAP_IDS[0]) medals.add(run.created_at.slice(0, 7));
+    const officialWin =
+      run.verified !== false &&
+      run.mode === "campaign" &&
+      !run.challenge_week &&
+      run.outcome === "victory" &&
+      run.start_map === MAP_IDS[0];
+    if (officialWin && run.created_at) medals.add(run.created_at.slice(0, 7));
+    if (officialWin && (run.difficulty === "hard" || run.difficulty === "nightmare")) {
+      wonHardOrNightmare = true;
+    }
   }
   return {
     medals: [...medals].sort().reverse(),
     stages,
-    heroes: HERO_IDS.filter((id) => !HEROES[id].stage || stages[HEROES[id].stage - 1]?.victories),
+    heroes: HERO_IDS.filter((id) => {
+      const meta = HEROES[id];
+      if (meta.minDifficulty) return wonHardOrNightmare;
+      return !meta.stage || Boolean(stages[meta.stage - 1]?.victories);
+    }),
     talents: TALENT_IDS.filter((id) => TALENTS[id].stage <= path),
   };
 }

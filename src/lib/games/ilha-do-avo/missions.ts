@@ -21,6 +21,9 @@ export interface MissionRun {
     minibossesDefeated?: number;
     objectivesCompleted?: number;
     flawlessBosses?: number;
+    elitesDefeated?: number;
+    synergiesTriggered?: readonly string[];
+    mutators?: readonly string[];
   } | null;
 }
 
@@ -38,7 +41,21 @@ interface MissionRule {
 }
 
 export const MISSION_REWARD = 15;
+export const MISSION_REWARD_V2 = 50;
+export const DAILY_REWARD_V2_DAY = "2026-12-19";
+export const WEEKLY_REWARD_LEGACY = 50;
+export const WEEKLY_REWARD_V2 = 200;
+export const WEEKLY_REWARD_V2_WEEK = "2026-W52";
 const MISSIONS_PER_DAY = 3;
+
+/** Preserva o valor histórico das missões antigas e aplica a economia ajustada a partir do corte. */
+export function missionRewardForDay(day: string): number {
+  return day >= DAILY_REWARD_V2_DAY ? MISSION_REWARD_V2 : MISSION_REWARD;
+}
+
+export function weeklyRewardForWeek(week: string): number {
+  return week >= WEEKLY_REWARD_V2_WEEK ? WEEKLY_REWARD_V2 : WEEKLY_REWARD_LEGACY;
+}
 
 const POOL: MissionRule[] = [
   { id: "abates_400", label: "Abata 400 inimigos em uma partida", check: (run) => run.kills >= 400 },
@@ -94,11 +111,12 @@ const eligible = (run: MissionRun) => run.verified !== false && run.mode !== "en
 
 export function missionStatus(allRuns: MissionRun[], day: string = missionDay()): MissionStatus[] {
   const runs = allRuns.filter((run) => eligible(run) && missionDay(run.created_at) === day);
+  const reward = missionRewardForDay(day);
   return missionsOf(day).map((mission) => ({
     id: mission.id,
     label: mission.label,
     done: runs.some((run) => mission.check(run)),
-    reward: MISSION_REWARD,
+    reward,
   }));
 }
 
@@ -112,7 +130,9 @@ export function missionCoins(allRuns: MissionRun[]): number {
   }
   let coins = 0;
   for (const [day, runs] of byDay) {
-    coins += missionStatus(runs, day).filter((mission) => mission.done).length * MISSION_REWARD;
+    for (const mission of missionStatus(runs, day)) {
+      if (mission.done) coins += mission.reward;
+    }
   }
   return coins;
 }
@@ -124,15 +144,94 @@ const EXTRA_DAILY: MissionRule[] = [
     (r.stats?.chestsOpened ?? 0) >= 4 && !!r.stats?.objectivesCompleted },
 ];
 
+interface WeeklyTemplate {
+  id: string;
+  label: string;
+  goal: number;
+  progress(runs: MissionRun[]): number;
+}
+
+const WEEKLY_CLASSIC: WeeklyTemplate[] = [
+  { id: "abates_5k", label: "Abata 5.000 inimigos", goal: 5000, progress: (runs) => runs.reduce((n, r) => n + r.kills, 0) },
+  { id: "chefes_5", label: "Vença cinco chefes", goal: 5, progress: (runs) => runs.reduce((n, r) => n + r.bosses_defeated, 0) },
+  {
+    id: "evolucoes_3",
+    label: "Evolua três armas diferentes",
+    goal: 3,
+    progress: (runs) => new Set(runs.flatMap((r) => (r.loadout?.weapons ?? []).filter((w) => w.evolved).map((w) => w.id))).size,
+  },
+];
+
+const WEEKLY_ROTATION_POOL: WeeklyTemplate[] = [
+  ...WEEKLY_CLASSIC,
+  {
+    id: "sinergias_2",
+    label: "Ative 2 sinergias diferentes na semana",
+    goal: 2,
+    progress: (runs) => new Set(runs.flatMap((r) => r.stats?.synergiesTriggered ?? [])).size,
+  },
+  {
+    id: "elites_15",
+    label: "Elimine 15 elites modificados na semana",
+    goal: 15,
+    progress: (runs) => runs.reduce((n, r) => n + (r.stats?.elitesDefeated ?? 0), 0),
+  },
+  {
+    id: "dificil_2",
+    label: "Sobreviva 5 min em 2 partidas no Difícil ou Pesadelo",
+    goal: 2,
+    progress: (runs) =>
+      runs.filter((r) => r.difficulty && r.difficulty !== "normal" && r.survival_seconds >= 300).length,
+  },
+  {
+    id: "mutador_1",
+    label: "Sobreviva 5 min com pelo menos 1 mutador ativo",
+    goal: 1,
+    progress: (runs) =>
+      runs.filter((r) => (r.stats?.mutators?.length ?? 0) > 0 && r.survival_seconds >= 300).length,
+  },
+  {
+    id: "limpos_2",
+    label: "Derrote 2 chefes sem levar dano na semana",
+    goal: 2,
+    progress: (runs) => runs.reduce((n, r) => n + (r.stats?.flawlessBosses ?? 0), 0),
+  },
+  {
+    id: "baus_8",
+    label: "Abra 8 baús ao longo da semana",
+    goal: 8,
+    progress: (runs) => runs.reduce((n, r) => n + (r.stats?.chestsOpened ?? 0), 0),
+  },
+];
+
+export const WEEKLY_ROTATION_START_WEEK = "2026-W53";
+
+export function weeklyTemplatesOf(week: string): WeeklyTemplate[] {
+  if (week < WEEKLY_ROTATION_START_WEEK) return WEEKLY_CLASSIC;
+  const remaining = [...WEEKLY_ROTATION_POOL];
+  const picked: WeeklyTemplate[] = [];
+  let seed = hash(`semanal:${week}`);
+  while (picked.length < 3 && remaining.length > 0) {
+    seed = Math.imul(seed ^ (seed >>> 15), 0x2c1b3c6d) >>> 0;
+    picked.push(remaining.splice(seed % remaining.length, 1)[0]!);
+  }
+  return picked;
+}
+
 export function weeklyMissions(history: MissionRun[], week = challengeWeekOf()) {
   const runs = history.filter(r => eligible(r) && challengeWeekOf(new Date(r.created_at)) === week);
-  const goals = [
-    { label: "Abata 5.000 inimigos", goal: 5000, progress: runs.reduce((n, r) => n + r.kills, 0) },
-    { label: "Vença cinco chefes", goal: 5, progress: runs.reduce((n, r) => n + r.bosses_defeated, 0) },
-    { label: "Evolua três armas diferentes", goal: 3,
-      progress: new Set(runs.flatMap(r => (r.loadout?.weapons ?? []).filter(w => w.evolved).map(w => w.id))).size },
-  ];
-  return goals.map(g => ({ ...g, progress: Math.min(g.goal, g.progress), done: g.progress >= g.goal, reward: 50 }));
+  const reward = weeklyRewardForWeek(week);
+  return weeklyTemplatesOf(week).map((tpl) => {
+    const raw = tpl.progress(runs);
+    return {
+      id: tpl.id,
+      label: tpl.label,
+      goal: tpl.goal,
+      progress: Math.min(tpl.goal, raw),
+      done: raw >= tpl.goal,
+      reward,
+    };
+  });
 }
 
 export function weeklyRewards(history: MissionRun[]) {

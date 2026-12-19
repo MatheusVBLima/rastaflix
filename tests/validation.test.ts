@@ -203,3 +203,177 @@ test("desafio semanal fixa o herói e o talento e rejeita dano de fora da build"
   }
   assert.deepEqual(validateRunResult(baseRun({ stats: { ...stats, damageDealt: [{ id: "fechar_live", amount: 3000 }] } })), []);
 });
+
+test("campanha completa pós-18/12 (chefes longos, 6 armas mantidas, Difícil/Pesadelo) passa sem falso positivo", () => {
+  const fullLoadout = {
+    weapons: [
+      { id: "bilu", level: 5, evolved: true },
+      { id: "pedra", level: 5, evolved: false },
+      { id: "surto", level: 5, evolved: true },
+      { id: "esculacho", level: 5, evolved: false },
+      { id: "chuva_tempero", level: 5, evolved: false },
+      { id: "muro", level: 5, evolved: false },
+    ],
+    passives: [
+      { id: "conhecimento", level: 5 },
+      { id: "estoque_redbull", level: 5 },
+      { id: "hype_live", level: 5 },
+      { id: "velocidade_rasta", level: 5 },
+    ],
+  };
+  const weaponsUsed = ["Contato Imediato", "Pedra Nv.5", "Surto Duplo", "Esculacho Nv.5", "Tempero Nv.5", "Muro Nv.5"];
+  const stats = {
+    hero: "ovelhera_rasta",
+    talent: "risco",
+    chestsOpened: 12,
+    flawlessBosses: 2,
+    minibossesDefeated: 5,
+    objectivesCompleted: 4,
+    damageDealt: fullLoadout.weapons.map((w) => ({ id: w.id, amount: 450_000 })),
+  };
+  for (const [difficulty, score] of [
+    ["normal", 950_000],
+    ["hard", 1_450_000],
+    ["nightmare", 2_100_000],
+  ] as const) {
+    const flags = validateRunResult(
+      baseRun({
+        difficulty,
+        startWeapon: "bilu",
+        outcome: "victory",
+        reachedMap: "sao_luis",
+        bossesDefeated: 5,
+        survivalSeconds: campaignSeconds + 450,
+        kills: 14_000,
+        levelReached: 55,
+        score,
+        weaponsUsed,
+        loadout: fullLoadout,
+        stats,
+      })
+    );
+    assert.deepEqual(flags, [], `Falso positivo em ${difficulty}: ${flags.join(", ")}`);
+  }
+});
+
+test("modo infinito longo no Pesadelo com ondas de cerco passa sem falso positivo", () => {
+  const flags = validateRunResult(
+    baseRun({
+      mode: "endless",
+      outcome: "defeat",
+      difficulty: "nightmare",
+      startWeapon: "raid",
+      reachedMap: "sao_luis",
+      bossesDefeated: 22,
+      survivalSeconds: 4200,
+      kills: 82_000,
+      levelReached: 95,
+      score: 18_500_000,
+      weaponsUsed: ["Chat em Peso", "Pedra Nv.5", "Surto Nv.5", "Esculacho Nv.5", "Tempero Nv.5", "Muro Nv.5"],
+      loadout: {
+        weapons: [
+          { id: "raid", level: 5, evolved: true },
+          { id: "pedra", level: 5, evolved: false },
+          { id: "surto", level: 5, evolved: false },
+          { id: "esculacho", level: 5, evolved: false },
+          { id: "chuva_tempero", level: 5, evolved: false },
+          { id: "muro", level: 5, evolved: false },
+        ],
+        passives: [
+          { id: "plateia", level: 5 },
+          { id: "hype_live", level: 5 },
+          { id: "capacete", level: 5 },
+          { id: "estoque_redbull", level: 5 },
+        ],
+      },
+      stats: {
+        hero: "ovelhera_raid",
+        talent: "neutro",
+        chestsOpened: 10,
+        flawlessBosses: 5,
+        minibossesDefeated: 5,
+        objectivesCompleted: 3,
+        damageDealt: [{ id: "raid", amount: 12_000_000 }, { id: "fechar_live", amount: 500_000 }],
+      },
+    })
+  );
+  assert.deepEqual(flags, []);
+});
+
+test("desafio semanal recusa nós da árvore e valida elites/infinito acelerado", () => {
+  const week = "2026-W51";
+  const stats = { chestsOpened: 0, flawlessBosses: 0, minibossesDefeated: 0, objectivesCompleted: 0 };
+  assert.ok(
+    validateRunResult(
+      baseRun({
+        challengeWeek: week,
+        seed: challengeSeed(week),
+        stats: { ...stats, skills: ["atk_foco"] },
+      })
+    ).includes("challenge_rules")
+  );
+  // elitesDefeated não pode exceder kills
+  assert.ok(
+    validateRunResult(baseRun({ kills: 100, stats: { ...stats, elitesDefeated: 101 } })).includes("stats_invalid")
+  );
+  assert.deepEqual(
+    validateRunResult(baseRun({ kills: 300, stats: { ...stats, elitesDefeated: 40, skills: ["atk_foco", "surv_vida"] } })),
+    []
+  );
+  // Infinito acelerado (15 chefes extras com timer 95s -> 55s): 15 chefes extras levam >= 1162.5s
+  const fastEndless = validateRunResult(
+    baseRun({
+      mode: "endless",
+      outcome: "defeat",
+      reachedMap: "sao_luis",
+      bossesDefeated: 20,
+      survivalSeconds: campaignSeconds + 1200,
+      kills: 20_000,
+      levelReached: 65,
+      score: 1_500_000,
+    })
+  );
+  assert.deepEqual(fastEndless, []);
+});
+
+test("mutadores são bloqueados no desafio semanal e respeitam limites de uma_arma e horda_turbo", () => {
+  const week = "2026-W51";
+  const stats = { chestsOpened: 0, flawlessBosses: 0, minibossesDefeated: 0, objectivesCompleted: 0 };
+  assert.ok(
+    validateRunResult(
+      baseRun({
+        challengeWeek: week,
+        seed: challengeSeed(week),
+        stats: { ...stats, mutators: ["sem_cura"] },
+      })
+    ).includes("challenge_rules")
+  );
+  // uma_arma exige no máximo 1 arma na build
+  assert.ok(
+    validateRunResult(
+      baseRun({
+        stats: { ...stats, mutators: ["uma_arma"] },
+      })
+    ).includes("loadout_invalid")
+  );
+  assert.deepEqual(
+    validateRunResult(
+      baseRun({
+        weaponsUsed: ["Pedra Nv.5"],
+        loadout: {
+          weapons: [{ id: "pedra", level: 5, evolved: false }],
+          passives: [{ id: "velocidade_rasta", level: 2 }],
+        },
+        stats: { ...stats, mutators: ["uma_arma"] },
+      })
+    ),
+    []
+  );
+  // horda_turbo amplia teto de abates por segundo em +25%
+  const highKills = 240 * 24;
+  assert.ok(validateRunResult(baseRun({ kills: highKills, survivalSeconds: 240 })).includes("kill_rate"));
+  assert.deepEqual(
+    validateRunResult(baseRun({ kills: highKills, survivalSeconds: 240, stats: { ...stats, mutators: ["horda_turbo"] } })),
+    []
+  );
+});

@@ -9,6 +9,42 @@ export const ELITES = {
   sao_luis: { id: "tecladista", hint: "Rompa o ritmo da horda" },
 } as const satisfies Record<MapId, { id: EnemyArchetypeId; hint: string }>;
 
+export type MapExclusiveEventId =
+  | "feixe_anunnaki"
+  | "migracao_muro"
+  | "arrastao_orla"
+  | "biarticulado_expresso"
+  | "caranguejada";
+
+/** Evento exclusivo de cada cidade (dispara aos 58% do tempo até o chefe). */
+export const MAP_EXCLUSIVE_EVENTS = {
+  ilha_avo_romeno: {
+    id: "feixe_anunnaki",
+    name: "Feixe dos Anunnaki",
+    banner: "Feixe dos Anunnaki · desvie dos três raios para pegar o tesouro!",
+  },
+  coronel_fabriciano: {
+    id: "migracao_muro",
+    name: "Migração pro Muro",
+    banner: "Migração pro Muro · rompa o cerco em U pelo espaço aberto!",
+  },
+  rio_de_janeiro: {
+    id: "arrastao_orla",
+    name: "Arrastão em Copacabana",
+    banner: "Arrastão em Copacabana · cuidado com as duas frentes!",
+  },
+  curitiba: {
+    id: "biarticulado_expresso",
+    name: "Expresso Biarticulado",
+    banner: "Expresso Biarticulado · saia da canaleta e aproveite o atropelo!",
+  },
+  sao_luis: {
+    id: "caranguejada",
+    name: "Caranguejada da Morango",
+    banner: "Caranguejada da Morango · desvie dos caldeirões e elimine os apoios!",
+  },
+} as const satisfies Record<MapId, { id: MapExclusiveEventId; name: string; banner: string }>;
+
 // Sorteios isolados. Nem a ordem de coleta nem os rerrolamentos alteram os eventos.
 export function stageEvent(seed: number, order: number) {
   return createSeededRandom(seed ^ (order * 0x732fd)).pick(["intervalo", "ima", "invasao"] as const);

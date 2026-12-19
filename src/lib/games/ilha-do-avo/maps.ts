@@ -1,5 +1,6 @@
 import * as THREE from "three";
-import { dressSquare, keepArenaVisible } from "./scenery";
+import { dressSquare, keepArenaVisible, PaintedMesh } from "./scenery";
+import { mountainBuilder } from "./relief";
 import { surface } from "./pavement";
 import type { SeededRng } from "./rng";
 import type { MapId } from "./types";
@@ -472,24 +473,27 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
   ctx.scale(2, 2);
   const cx = 512;
   const cy = 512;
-  ctx.fillStyle = "#4b5563"; // asfalto urbano
+  const asphalt = cityPattern(ctx, "asphalt");
+  ctx.fillStyle = asphalt;
   ctx.fillRect(0, 0, 1024, 1024);
 
   // Quarteirões com calçadas claras e áreas arborizadas mineiras
-  ctx.fillStyle = "#cbd5e1";
+  const pavement = cityPattern(ctx, "stone");
+  const basalt = cityPattern(ctx, "basalt");
+  const park = cityPattern(ctx, "park");
   for (let gx = 0; gx < 4; gx++) {
     for (let gz = 0; gz < 4; gz++) {
       const bx = 56 + gx * 240;
       const bz = 56 + gz * 240;
+      ctx.fillStyle = pavement;
       ctx.fillRect(bx, bz, 184, 184);
-      ctx.fillStyle = (gx + gz) % 2 === 0 ? "#9ca3af" : "#78a65a";
+      ctx.fillStyle = (gx + gz) % 2 === 0 ? basalt : park;
       ctx.fillRect(bx + 14, bz + 14, 156, 156);
-      ctx.fillStyle = "#cbd5e1";
     }
   }
 
   // Avenida Magalhães Pinto & Avenida Brasil cruzando o centro
-  ctx.fillStyle = "#374151";
+  ctx.fillStyle = asphalt;
   ctx.fillRect(cx - 38, 0, 76, 1024);
   ctx.fillRect(0, cy - 38, 1024, 76);
 
@@ -535,28 +539,20 @@ function buildCoronelFabricianoMap(lib: SharedAssetLibrary, rng: SeededRng): Bui
   disposables.push(groundTex, groundGeo, groundMat);
 
 
-  // Serra dos Cocais & Pedra dos Dois Irmãos cercando o horizonte (fora do limite jogável)
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x3f6212, roughness: 0.95 });
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x78716c, roughness: 0.9 });
-  disposables.push(hillMat, rockMat);
-
+  // O jogador pode dar a volta na serra. Mantenha os cumes abaixo da câmera.
+  const mountain = mountainBuilder(lib, disposables);
   for (let i = 0; i < 16; i++) {
     const a = (i / 16) * Math.PI * 2;
     const r = VISUAL_R + 28 + (i % 3) * 10;
-    const hill = new THREE.Mesh(lib.coneUnit, hillMat);
-    const h = 24 + (i % 4) * 10;
-    hill.scale.set(42, h, 42);
-    hill.position.set(Math.cos(a) * r, h / 2 - 2, Math.sin(a) * r);
-    group.add(hill);
-    obstacles.push({ x: hill.position.x, z: hill.position.z, radius: 19 });
+    const x = Math.cos(a) * r, z = Math.sin(a) * r;
+    group.add(mountain("serra", x, z, 19, 9 + (i % 4) * 1.6, i % 3));
+    obstacles.push({ x, z, radius: 19 });
   }
-  // Pedra dos Dois Irmãos no horizonte norte
-  for (const ox of [-9, 9]) {
-    const rock = new THREE.Mesh(lib.dodecahedron, rockMat);
-    rock.scale.set(16, 26, 14);
-    rock.position.set(ox, 12, -(VISUAL_R + 24));
-    group.add(rock);
-    obstacles.push({ x: ox, z: -(VISUAL_R + 24), radius: 6 });
+  // Pedra dos Dois Irmãos, na face norte da serra
+  for (const x of [-9, 9]) {
+    const z = -(VISUAL_R + 24);
+    group.add(mountain("pedra", x, z, 6, x < 0 ? 16 : 13));
+    obstacles.push({ x, z, radius: 6 });
   }
 
   // Materiais arquitetônicos
@@ -748,11 +744,13 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
 
 
   const whiteMat = new THREE.MeshStandardMaterial({ color: 0xf8fafc, roughness: 0.65 });
-  const stoneMat = new THREE.MeshStandardMaterial({ color: 0xd6d3d1, roughness: 0.75 });
-  const hillMat = new THREE.MeshStandardMaterial({ color: 0x166534, roughness: 0.92 });
-  const rockMat = new THREE.MeshStandardMaterial({ color: 0x57534e, roughness: 0.9 });
-  const redCableMat = new THREE.MeshStandardMaterial({ color: 0xe11d48, roughness: 0.35 });
-  disposables.push(whiteMat, stoneMat, hillMat, rockMat, redCableMat);
+  const detailMat = new THREE.MeshLambertMaterial({ vertexColors: true });
+  disposables.push(whiteMat, detailMat);
+  const detail = (parts: PaintedMesh) => {
+    const geo = parts.bake();
+    disposables.push(geo);
+    return new THREE.Mesh(geo, detailMat);
+  };
 
   // Arcos da Lapa, com vãos abobadados entre os pilares.
   const lapaZ = -48;
@@ -784,51 +782,47 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
   group.add(lapaGroup);
   landmarks.push({ x: 0, z: lapaZ, label: "Arcos da Lapa" });
 
-  // 2. Cristo Redentor no topo do Morro do Corcovado (horizonte norte-oeste)
-  const cristoGroup = new THREE.Group();
-  cristoGroup.position.set(-48, 0, -(VISUAL_R + 30));
-  const corcovado = new THREE.Mesh(lib.coneUnit, hillMat);
-  corcovado.scale.set(58, 36, 58);
-  corcovado.position.y = 16;
-  cristoGroup.add(corcovado);
-  const ped = new THREE.Mesh(lib.boxUnit, stoneMat);
-  ped.scale.set(6.5, 5.5, 6.5);
-  ped.position.y = 35;
-  cristoGroup.add(ped);
-  const body = new THREE.Mesh(lib.boxUnit, stoneMat);
-  body.scale.set(4.2, 16, 3.4);
-  body.position.y = 45.5;
-  cristoGroup.add(body);
-  const arms = new THREE.Mesh(lib.boxUnit, stoneMat);
-  arms.scale.set(20, 2.4, 2.4);
-  arms.position.y = 50.5;
-  cristoGroup.add(arms);
-  const head = new THREE.Mesh(lib.sphereLow, stoneMat);
-  head.scale.setScalar(3.4);
-  head.position.y = 55;
-  cristoGroup.add(head);
-  group.add(cristoGroup);
-  obstacles.push({ x: -48, z: -(VISUAL_R + 30), radius: 27 });
+  // Cristo Redentor, com túnica, pedestal escalonado e braços abertos.
+  const mountain = mountainBuilder(lib, disposables);
+  const cristo = new PaintedMesh();
+  cristo.part(lib.boxUnit, 0x746d68, 0, 0, 0, 6, 1.6, 5);
+  cristo.part(lib.boxUnit, 0xd5cabb, 0, 1, 0, 4.8, 0.5, 4);
+  cristo.part(lib.cylinderUnit, 0xf1e9d6, 0, 3.8, 0, 2.4, 5.3, 1.9);
+  cristo.part(lib.sphereLow, 0xfdf1d9, 0, 7.2, 0, 1.65, 2, 1.6);
+  for (const side of [-1, 1]) {
+    cristo.part(lib.boxUnit, 0xfff8e9, side * 2.9, 5.9, 0, 5.8, 1, 1.5);
+    cristo.part(lib.boxUnit, 0xe9ddca, side * 1.56, 4.7, 0, 4.2, 0.86, 1.3, 0, 0, side * 0.55);
+    cristo.part(lib.boxUnit, 0xfff8e9, side * 5.98, 6, 0, 0.78, 0.58, 0.7);
+  }
+  const statue = detail(cristo);
+  statue.position.set(-48, 12, -(VISUAL_R + 30));
+  group.add(mountain("corcovado", -48, statue.position.z, 27, 12), statue);
+  obstacles.push({ x: -48, z: statue.position.z, radius: 27 });
   landmarks.push({ x: -42, z: -PLAYABLE_R + 12, label: "Vista Cristo" });
 
-  // 3. Pão de Açúcar + Bondinho animado (horizonte leste)
-  const paoGroup = new THREE.Group();
-  paoGroup.position.set(VISUAL_R + 34, 0, 12);
-  const morro1 = new THREE.Mesh(lib.coneUnit, rockMat);
-  morro1.scale.set(42, 42, 42);
-  morro1.position.set(0, 19, -16);
-  paoGroup.add(morro1);
-  const morro2 = new THREE.Mesh(lib.coneUnit, hillMat);
-  morro2.scale.set(34, 28, 34);
-  morro2.position.set(0, 13, 24);
-  paoGroup.add(morro2);
-  const bondinho = new THREE.Mesh(lib.boxUnit, redCableMat);
-  bondinho.scale.set(3.2, 2.2, 4.4);
-  bondinho.position.set(-4, 26, 4);
-  paoGroup.add(bondinho);
-  group.add(paoGroup);
-  obstacles.push({ x: VISUAL_R + 34, z: -4, radius: 19 });
-  obstacles.push({ x: VISUAL_R + 34, z: 36, radius: 15 });
+  // Bondinho entre o Pão de Açúcar e a Urca. O ponto de suspensão
+  // percorre exatamente a reta que liga os dois suportes.
+  const paoX = VISUAL_R + 34;
+  group.add(mountain("pao", paoX, -4, 19, 15), mountain("urca", paoX, 36, 15, 9));
+  const support = new PaintedMesh();
+  for (const [z, y] of [[-4, 15], [36, 9]]) {
+    support.part(lib.boxUnit, 0xebd8b5, 0, y, z, 4, 1.6, 4);
+    support.part(lib.boxUnit, 0x344155, 0, y + 3, z, 0.48, 6, 0.48);
+    support.part(lib.boxUnit, 0xffad28, 0, y + 6, z, 1.6, 0.5, 0.65);
+  }
+  support.part(lib.cylinderUnit, 0x273044, 0, 18, 16, 0.13, Math.hypot(40, 6), 0.13, -Math.atan2(40, 6));
+  const cable = detail(support);
+  cable.position.x = paoX;
+  const cabin = new PaintedMesh();
+  cabin.part(lib.boxUnit, 0x29344a, 0, -0.72, 0, 0.16, 1.5, 0.18);
+  cabin.part(lib.boxUnit, 0xe73231, 0, -1.55, 0, 2.9, 0.36, 3.4);
+  cabin.part(lib.boxUnit, 0x295373, 0, -2.18, 0, 2.55, 1.04, 3.05);
+  cabin.part(lib.boxUnit, 0xf33427, 0, -3.02, 0, 2.7, 0.75, 3.2);
+  for (const z of [-1.48, 0, 1.48]) cabin.part(lib.boxUnit, 0xfff2d1, 0, -2.17, z, 2.62, 1, 0.14);
+  const bondinho = detail(cabin);
+  group.add(cable, bondinho);
+  obstacles.push({ x: paoX, z: -4, radius: 19 });
+  obstacles.push({ x: paoX, z: 36, radius: 15 });
   landmarks.push({ x: PLAYABLE_R - 14, z: 10, label: "Pão de Açúcar" });
 
   // 4. Quiosques e Guarda-sóis na praia de Copacabana
@@ -889,8 +883,8 @@ function buildRioDeJaneiroMap(lib: SharedAssetLibrary, rng: SeededRng): BuiltMap
     disposables,
     animated: [bondinho],
     update: (t) => {
-      bondinho.position.z = 4 + Math.sin(t * 0.55) * 16;
-      bondinho.position.y = 26 + Math.sin(t * 0.55) * 4;
+      const travel = Math.sin(t * 0.42) * 16;
+      bondinho.position.set(paoX, 18 - travel * 0.15, 16 + travel);
     },
   };
 }

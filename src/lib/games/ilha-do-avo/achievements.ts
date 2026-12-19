@@ -1,5 +1,8 @@
 import { EVOLUTIONS } from "./content";
+import { restoreHero } from "./progression";
 import { MAP_IDS } from "./types";
+
+export const NEW_WEAPON_IDS = ["brasao", "bot_live"] as const;
 
 /**
  * Conquistas do Ovelhera Survivors. São derivadas do histórico de partidas
@@ -15,13 +18,17 @@ export interface AchievementRun {
   difficulty?: string | null;
   challenge_week?: string | null;
   bosses_defeated: number;
+  survival_seconds?: number;
   verified?: boolean;
   loadout?: { weapons: { id: string; evolved: boolean }[] } | null;
   stats?: {
+    hero?: string;
     chestsOpened?: number;
     flawlessBosses?: number;
     minibossesDefeated?: number;
     objectivesCompleted?: number;
+    elitesDefeated?: number;
+    synergiesTriggered?: readonly string[];
   } | null;
 }
 
@@ -143,6 +150,109 @@ const RULES: AchievementRule[] = [
     description: "Jogue 25 partidas.",
     goal: 25,
     progress: (runs) => runs.filter((run) => run.mode !== "endless").length,
+  },
+  {
+    id: "dificil_vitoria",
+    name: "Casca-grossa",
+    description: "Vença a campanha oficial no Difícil ou no Pesadelo.",
+    goal: 1,
+    progress: (runs) =>
+      any(runs, (run) => wonCampaign(run) && (run.difficulty === "hard" || run.difficulty === "nightmare")),
+  },
+  {
+    id: "purista",
+    name: "Raiz da Live",
+    description: "Vença a campanha oficial sem nenhuma arma evoluída.",
+    goal: 1,
+    progress: (runs) =>
+      any(runs, (run) => wonCampaign(run) && !(run.loadout?.weapons ?? []).some((w) => w.evolved)),
+  },
+  {
+    id: "minimalista",
+    name: "Menos é Mais",
+    description: "Vença a campanha oficial usando no máximo 3 armas.",
+    goal: 1,
+    progress: (runs) =>
+      any(
+        runs,
+        (run) =>
+          wonCampaign(run) &&
+          (run.loadout?.weapons.length ?? 99) > 0 &&
+          (run.loadout?.weapons.length ?? 99) <= 3
+      ),
+  },
+  {
+    id: "relampago",
+    name: "Live Relâmpago",
+    description: "Vença a campanha oficial em menos de 37 minutos.",
+    goal: 1,
+    progress: (runs) =>
+      any(
+        runs,
+        (run) => wonCampaign(run) && (run.survival_seconds ?? 0) > 0 && (run.survival_seconds ?? Infinity) <= 2220
+      ),
+  },
+  {
+    id: "sem_arranhao",
+    name: "Blindado pelo Chat",
+    description: "Derrote 3 chefes sem levar dano em uma única partida.",
+    goal: 3,
+    progress: (runs) => Math.max(0, ...runs.map((run) => run.stats?.flawlessBosses ?? 0)),
+  },
+  {
+    id: "trindade_rasta",
+    name: "Todas as Versões",
+    description: "Vença a campanha oficial com cada uma das 3 versões do Ovelhera.",
+    goal: 3,
+    progress: (runs) => new Set(runs.filter(wonCampaign).map((run) => restoreHero(run.stats?.hero))).size,
+  },
+  {
+    id: "infinito_mestre",
+    name: "Lenda do Infinito",
+    description: "Sobreviva 45 minutos ou derrote 15 chefes no modo infinito.",
+    goal: 1,
+    progress: (runs) =>
+      any(
+        runs,
+        (run) =>
+          run.mode === "endless" && ((run.survival_seconds ?? 0) >= 2700 || run.bosses_defeated >= 15)
+      ),
+  },
+  {
+    id: "cacador_modificadores",
+    name: "Caçador de Variantes",
+    description: "Elimine 25 inimigos de elite com modificadores.",
+    goal: 25,
+    progress: (runs) => sum(runs, (run) => (run.mode === "endless" ? 0 : (run.stats?.elitesDefeated ?? 0))),
+  },
+  {
+    id: "mestre_sinergias",
+    name: "Química da Live",
+    description: "Ative 3 sinergias diferentes ao longo da carreira.",
+    goal: 3,
+    progress: (runs) => {
+      const seen = new Set<string>();
+      for (const run of runs) {
+        for (const syn of run.stats?.synergiesTriggered ?? []) seen.add(syn);
+      }
+      return seen.size;
+    },
+  },
+  {
+    id: "arsenal_novo",
+    name: "Novidades da Ilha",
+    description: "Vença a campanha oficial evoluindo o Brasão da Live ou o Bot da Live.",
+    secret: true,
+    goal: 1,
+    progress: (runs) =>
+      any(
+        runs,
+        (run) =>
+          wonCampaign(run) &&
+          (run.loadout?.weapons ?? []).some(
+            (w) => w.evolved && (NEW_WEAPON_IDS as readonly string[]).includes(w.id)
+          )
+      ),
   },
 ];
 

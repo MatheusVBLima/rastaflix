@@ -2,17 +2,17 @@
 
 import Image from "next/image";
 import { memo, useEffect, useRef, useState, type ComponentProps } from "react";
-import { ArrowUp, Map, MapPin, Shield, Skull, Swords, Trophy, UserRound } from "lucide-react";
+import { ArrowUp, Map, MapPin, Shield, Skull, Sparkles, Swords, Trophy, UserRound } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { PATTERNS } from "@/lib/games/ilha-do-avo/bossPatterns";
 import {
-  ENEMY_ARCHETYPES, EVOLUTION_LIMIT, EVOLUTIONS, MAP_DEFINITIONS, MAP_LIST,
-  PASSIVE_DEFINITIONS, PASSIVE_REQUIRED, WEAPON_LIST,
+  ELITE_MODIFIER_INFO, ENEMY_ARCHETYPES, EVOLUTION_LIMIT, EVOLUTIONS, MAP_DEFINITIONS, MAP_LIST,
+  PASSIVE_DEFINITIONS, PASSIVE_LIST, PASSIVE_REQUIRED, SYNERGIES, WEAPON_DEFINITIONS, WEAPON_LIST,
 } from "@/lib/games/ilha-do-avo/content";
 import { FIELD_GUIDE, STAGE_STORY } from "@/lib/games/ilha-do-avo/lore";
 import { GAME_ART } from "@/lib/games/ilha-do-avo/presentation";
-import type { MapId } from "@/lib/games/ilha-do-avo/types";
+import type { EliteModifierId, MapId } from "@/lib/games/ilha-do-avo/types";
 import { cn } from "@/lib/utils";
 import { GameLeaderboard } from "./GameLeaderboard";
 import { PlayerCareer } from "./PlayerCareer";
@@ -175,6 +175,51 @@ function Arsenal() {
           );
         })}
       </ul>
+
+      <div className="space-y-3 pt-4">
+        <h3 className="flex items-center gap-2 font-display text-lg font-semibold">
+          <Sparkles className="size-4 text-amber-400" aria-hidden /> Sinergias de habilidades ({SYNERGIES.length})
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          Ativam automaticamente quando você equipa o par de armas na mesma partida — sem precisar evoluir antes.
+        </p>
+        <ul className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+          {SYNERGIES.map((syn) => {
+            const [w1, w2] = syn.weapons;
+            return (
+              <li key={syn.id} className="flex flex-col gap-2 rounded-xl border bg-card p-4 text-sm">
+                <div className="flex items-center gap-2">
+                  <SkillArt id={w1} className="size-8 shrink-0" />
+                  <span className="text-xs font-bold text-muted-foreground">+</span>
+                  <SkillArt id={w2} className="size-8 shrink-0" />
+                  <div className="min-w-0">
+                    <h4 className="font-bold" style={{ color: syn.color }}>{syn.name}</h4>
+                    <p className="truncate text-xs text-muted-foreground">
+                      {WEAPON_DEFINITIONS[w1].shortName} + {WEAPON_DEFINITIONS[w2].shortName}
+                    </p>
+                  </div>
+                </div>
+                <p className="text-xs leading-relaxed text-muted-foreground">{syn.detail}</p>
+              </li>
+            );
+          })}
+        </ul>
+      </div>
+
+      <div className="space-y-3 pt-4">
+        <h3 className="font-display text-lg font-semibold">Passivas ({PASSIVE_LIST.length})</h3>
+        <ul className="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
+          {PASSIVE_LIST.map((passive) => (
+            <li key={passive.id} className="flex items-start gap-2.5 rounded-xl border bg-card p-3 text-xs">
+              <SkillArt id={passive.id} className="size-8 shrink-0" />
+              <div className="min-w-0">
+                <h4 className="font-bold">{passive.name}</h4>
+                <p className="mt-0.5 leading-snug text-muted-foreground">{passive.tagline}</p>
+              </div>
+            </li>
+          ))}
+        </ul>
+      </div>
     </section>
   );
 }
@@ -200,6 +245,32 @@ function Horde() {
           </li>
         ))}
       </ul>
+
+      <div className="space-y-3 pt-4">
+        <h3 className="flex items-center gap-2 font-display text-lg font-semibold">
+          <Shield className="size-4 text-amber-400" aria-hidden /> Modificadores de Elite ({Object.keys(ELITE_MODIFIER_INFO).length})
+        </h3>
+        <p className="text-sm text-muted-foreground">
+          Inimigos de elite podem surgir com um halo colorido e um modificador especial (100% de chance no Modo Infinito).
+        </p>
+        <ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {(Object.entries(ELITE_MODIFIER_INFO) as [EliteModifierId, { name: string; detail: string; color: string }][]).map(
+            ([id, mod]) => (
+              <li key={id} className="flex items-start gap-3 rounded-xl border bg-card p-4 text-sm">
+                <span
+                  aria-hidden
+                  className="mt-1 size-3 shrink-0 rounded-full ring-2 ring-white/20"
+                  style={{ backgroundColor: mod.color }}
+                />
+                <div>
+                  <h4 className="font-bold" style={{ color: mod.color }}>{mod.name}</h4>
+                  <p className="mt-0.5 text-xs leading-relaxed text-muted-foreground">{mod.detail}</p>
+                </div>
+              </li>
+            )
+          )}
+        </ul>
+      </div>
     </section>
   );
 }

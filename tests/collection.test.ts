@@ -3,10 +3,13 @@ import assert from "node:assert/strict";
 import {
   coinsEarned,
   computeBestiary,
+  difficultyBonusCoins,
+  difficultyClearRewards,
   formatSnacks,
   SKINS,
   snackAmounts,
   SUSHI_PER_BRUTUS,
+  unlockedPrestigeSkins,
   unlockedStartWeapons,
   type CollectionRun,
 } from "@/lib/games/ilha-do-avo/collection";
@@ -72,4 +75,34 @@ test("bestiário: inimigo aparece ao acertar o herói, chefe ao passar da fase",
 test("vencer a campanha registra a Morango como derrotada", () => {
   const entries = computeBestiary([run({ reached_map: "sao_luis", outcome: "victory" })]);
   assert.equal(entries.find((e) => e.id === "chefe_sao_luis")!.defeated, true);
+});
+
+test("Vale-Brutus (caos_lanchassos) e mutadores somam bônus aditivo em Sushis", () => {
+  const withoutSkill = run({ run_id: "s1", score: 100_000 });
+  const withSkill = run({ run_id: "s2", score: 100_000, stats: { skills: ["caos_ima", "caos_sorteio", "caos_lanchassos"] } });
+  const withMutators = run({
+    run_id: "s3",
+    score: 100_000,
+    stats: { skills: ["caos_lanchassos"], mutators: ["sem_cura", "uma_arma"] },
+  });
+  assert.equal(coinsEarned([withoutSkill]), 100);
+  assert.equal(coinsEarned([withSkill]), 115);
+  assert.equal(coinsEarned([withMutators]), 170);
+  assert.equal(coinsEarned([withoutSkill, withSkill]), 215);
+});
+
+test("recompensas por zerar por dificuldade liberam bônus únicos e o Manto do Pesadelo", () => {
+  assert.equal(difficultyBonusCoins([]), 0);
+  assert.deepEqual(unlockedPrestigeSkins([]), []);
+
+  const normalWin = run({ start_map: "ilha_avo_romeno", reached_map: "sao_luis", outcome: "victory", difficulty: "normal" });
+  assert.equal(difficultyBonusCoins([normalWin]), 300);
+
+  const hardWin = run({ start_map: "ilha_avo_romeno", reached_map: "sao_luis", outcome: "victory", difficulty: "hard" });
+  assert.equal(difficultyBonusCoins([hardWin]), 300 + 750);
+
+  const nightmareWin = run({ start_map: "ilha_avo_romeno", reached_map: "sao_luis", outcome: "victory", difficulty: "nightmare" });
+  assert.equal(difficultyBonusCoins([nightmareWin]), 300 + 750 + 1500);
+  assert.deepEqual(unlockedPrestigeSkins([nightmareWin]), ["pesadelo_real"]);
+  assert.equal(difficultyClearRewards([nightmareWin]).every((r) => r.unlocked), true);
 });

@@ -12,7 +12,7 @@ import {
   PASSIVE_LIMIT,
   WEAPON_LIMIT,
   WEAPON_DEFINITIONS,
-  xpRequiredForLevel,
+  minimumXpForLevel,
 } from "./content";
 import { challengeSeed } from "./challenge";
 import {
@@ -52,8 +52,19 @@ export interface RunResultInput {
   survivalSeconds: number;
   bossesDefeated: number;
   weaponsUsed: string[];
-  stats?: { hero?: string; talent?: string; damageDealt?: { id: string; amount: number }[];
-    chestsOpened: number; flawlessBosses: number; minibossesDefeated: number; objectivesCompleted: number };
+  stats?: {
+    hero?: string;
+    talent?: string;
+    skills?: readonly string[];
+    mutators?: readonly string[];
+    damageDealt?: { id: string; amount: number }[];
+    chestsOpened: number;
+    flawlessBosses: number;
+    minibossesDefeated: number;
+    objectivesCompleted: number;
+    elitesDefeated?: number;
+    synergiesTriggered?: readonly string[];
+  };
   loadout: {
     weapons: { id: string; level: number; evolved: boolean }[];
     passives: { id: string; level: number }[];
@@ -78,10 +89,22 @@ const COMMON = Object.values(ENEMY_ARCHETYPES).filter((e) => !e.isBoss);
 const MAX_COMMON_SCORE = Math.max(...COMMON.map((e) => e.scoreValue));
 const MAX_COMMON_XP = Math.max(...COMMON.map((e) => e.xpValue));
 
-/** Teto de abates por segundo: bem acima do ritmo máximo de surgimento de inimigos. */
-const MAX_KILLS_PER_SECOND = 18;
-/** Minibosses (400 x fase) e objetivos (300 x fase) de uma campanha inteira, com folga. */
-const SIDE_REWARD_SCORE = 12_000;
+/** Teto de abates por segundo: bem acima do ritmo máximo de surgimento de inimigos (incluindo cercos). */
+const MAX_KILLS_PER_SECOND = 22;
+/** Minibosses, objetivos e eventos exclusivos de mapa de uma campanha inteira, com folga. */
+const SIDE_REWARD_SCORE = 20_000;
+/** Folga de pontos e XP extras para inimigos de elite com modificadores. */
+const ELITE_BONUS_SCORE = 120;
+const ELITE_BONUS_XP = 4;
+
+/** Tempo mínimo para os chefes extras no infinito (escala de 95s até o piso de 55s). */
+function minEndlessBossSeconds(extraBosses: number): number {
+  let total = 0;
+  for (let i = 0; i < extraBosses; i++) {
+    total += Math.max(55, 95 - i * 2.5);
+  }
+  return total;
+}
 
 /** Tempo mínimo para o chefe de cada fase percorrida ter surgido. */
 function minSecondsFor(startIndex: number, stagesWithBossDefeated: number): number {
@@ -101,7 +124,7 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
 
   if (run.rulesVersion !== RULES_VERSION) flags.add("rules_version");
 
-  // Desafio semanal: semente da semana, dificuldade normal, começando na primeira fase
+  // Desafio semanal: semente da semana, dificuldade normal, começando na primeira fase e sem árvore
   if (
     run.challengeWeek !== null &&
     (run.seed !== challengeSeed(run.challengeWeek) ||
@@ -109,6 +132,8 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
       startIndex !== 0 ||
       (run.stats?.hero ?? "ovelhera") !== "ovelhera" ||
       (run.stats?.talent ?? "neutro") !== "neutro" ||
+      (run.stats?.skills?.length ?? 0) > 0 ||
+      (run.stats?.mutators?.length ?? 0) > 0 ||
       run.startWeapon !== "pedra")
   ) {
     flags.add("challenge_rules");
@@ -134,18 +159,23 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
   // Tempo: cada chefe só aparece depois do tempo configurado na sua fase
   const stages = Math.max(1, stagesAdvanced + 1);
   const extraBosses = run.mode === "endless" ? Math.max(0, run.bossesDefeated - stages) : 0;
-  const minimumTime = minSecondsFor(Math.max(startIndex, 0), Math.max(run.bossesDefeated, minBosses)) + extraBosses * 95;
+  const minimumTime =
+    minSecondsFor(Math.max(startIndex, 0), Math.max(run.bossesDefeated, minBosses)) +
+    minEndlessBossSeconds(extraBosses);
   if (run.survivalSeconds + 1 < minimumTime) {
     flags.add("time_too_short");
   }
 
-  if (run.kills > run.survivalSeconds * MAX_KILLS_PER_SECOND * DIFFICULTIES[run.difficulty].spawnRate + 100) flags.add("kill_rate");
+  const turboMult = run.stats?.mutators?.includes("horda_turbo") ? 1.25 : 1;
+  if (run.kills > run.survivalSeconds * MAX_KILLS_PER_SECOND * DIFFICULTIES[run.difficulty].spawnRate * turboMult + 100) flags.add("kill_rate");
 
   const chestLimit = MAP_IDS.slice(startIndex, reachedIndex + 1)
     .reduce((sum, id) => sum + MAP_DEFINITIONS[id].landmarks.length, 0);
   const stats = run.stats;
+  const elitesDefeated = stats?.elitesDefeated ?? 0;
   if (stats && (stats.flawlessBosses > run.bossesDefeated || stats.minibossesDefeated > stages ||
       stats.objectivesCompleted > stages || stats.chestsOpened > chestLimit ||
+      elitesDefeated < 0 || elitesDefeated > run.kills ||
       stats.minibossesDefeated + run.bossesDefeated > run.kills)) flags.add("stats_invalid");
   if (stats) {
     const first = MAP_DEFINITIONS[run.startMap];
@@ -163,6 +193,7 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
     (SIDE_REWARD_SCORE +
     run.survivalSeconds * 1.8 +
     run.kills * (MAX_COMMON_SCORE + MAX_COMMON_XP * 3 + 25) +
+    elitesDefeated * ELITE_BONUS_SCORE +
     run.bossesDefeated * 5300 +
     chestLimit * 150 +
     lastIndex * 500 +
@@ -198,7 +229,8 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
       }
     }
   }
-  if (run.loadout.weapons.length > WEAPON_LIMIT || run.loadout.passives.length > PASSIVE_LIMIT ||
+  const effectiveWeaponLimit = run.stats?.mutators?.includes("uma_arma") ? 1 : WEAPON_LIMIT;
+  if (run.loadout.weapons.length > effectiveWeaponLimit || run.loadout.passives.length > PASSIVE_LIMIT ||
       evolutions > EVOLUTION_LIMIT) flags.add("loadout_invalid");
   // A arma inicial nunca sai da build
   if (!seenWeapons.has(run.startWeapon) || run.weaponsUsed.length !== run.loadout.weapons.length) {
@@ -210,8 +242,17 @@ export function validateRunResult(run: RunResultInput): RunFlag[] {
   // Nível: descontados os baús, o XP dos abates precisa pagar os níveis
   const levelsFromXp = Math.max(0, run.levelReached - 1 - freeLevels);
   let xpNeeded = 0;
-  for (let level = 1; level <= levelsFromXp; level++) xpNeeded += xpRequiredForLevel(level);
-  if (xpNeeded > run.kills * MAX_COMMON_XP + run.bossesDefeated * 6 * 14 + stages * 5 * 14 + 50) flags.add("level_vs_xp");
+  for (let level = 1; level <= levelsFromXp; level++) xpNeeded += minimumXpForLevel(level);
+  if (
+    xpNeeded >
+    run.kills * MAX_COMMON_XP +
+      elitesDefeated * ELITE_BONUS_XP +
+      run.bossesDefeated * 6 * 14 +
+      stages * 9 * 14 +
+      50
+  ) {
+    flags.add("level_vs_xp");
+  }
 
   return [...flags];
 }

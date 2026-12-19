@@ -3,7 +3,9 @@ import { createSeededRandom } from "./rng";
 import type { MapId } from "./types";
 
 type Paint = CanvasRenderingContext2D;
+type SurfaceKind = "grass" | "sand" | "stone" | "basalt" | "blue" | "park" | "granite" | "asphalt";
 const tau = Math.PI * 2;
+const surfaceCache = new Map<SurfaceKind, HTMLCanvasElement>();
 
 function disk(c: Paint, x: number, y: number, r: number, color: string) {
   c.fillStyle = color;
@@ -20,15 +22,45 @@ function border(c: Paint, r: number, width: number, color: string) {
   c.stroke();
 }
 
-// Texturas repetíveis. A mesma trama é usada na praça e nos bairros mais distantes.
-export function surface(kind: "grass" | "sand" | "stone" | "basalt" | "blue" | "park") {
+// Texturas repetíveis em cache. A mesma trama é usada na praça e nos bairros mais distantes.
+export function surface(kind: SurfaceKind) {
+  const cached = surfaceCache.get(kind);
+  if (cached) return cached;
   const canvas = document.createElement("canvas");
   canvas.width = canvas.height = 512;
   const c = canvas.getContext("2d")!;
   const rng = createSeededRandom(8417);
   const lawn = kind === "grass" || kind === "park";
   const sand = kind === "sand";
-  if (lawn || sand) {
+  if (kind === "granite" || kind === "asphalt") {
+    const rock = kind === "granite";
+    c.fillStyle = rock ? "#e9e4db" : "#48515e";
+    c.fillRect(0, 0, 512, 512);
+    // Veios compridos de granito e manchas de desgaste no asfalto.
+    for (let i = 0; i < 280; i++) {
+      const x = rng.range(0, 512), y = rng.range(0, 512);
+      const width = rng.range(2, 44), height = rock ? rng.range(28, 205) : rng.range(5, 30);
+      c.fillStyle = i % 3 ? "#27314c12" : "#ffe6b71a";
+      for (const dx of [0, x < 256 ? 512 : -512]) {
+        for (const dy of [0, y < 256 ? 512 : -512]) {
+          c.save();
+          c.translate(x + dx, y + dy);
+          c.rotate(rock ? -0.16 : 0);
+          c.beginPath();
+          c.moveTo(0, -height);
+          c.lineTo(width, -height * 0.25);
+          c.lineTo(width * 0.4, height);
+          c.lineTo(-width * 0.2, height * 0.44);
+          c.fill();
+          c.restore();
+        }
+      }
+    }
+    for (let i = 0; i < 8500; i++) {
+      c.fillStyle = i % 2 ? "#1421401c" : rock ? "#fff2ca29" : "#cde4ff12";
+      c.fillRect(rng.next() * 512, rng.next() * 512, rng.range(1, 3), rng.range(1, 4));
+    }
+  } else if (lawn || sand) {
     c.fillStyle = sand ? "#e6b976" : kind === "park" ? "#44946e" : "#57aa61";
     c.fillRect(0, 0, 512, 512);
     for (let i = 0; i < 86; i++) {
@@ -105,6 +137,7 @@ export function surface(kind: "grass" | "sand" | "stone" | "basalt" | "blue" | "
     c.fillStyle = n % 2 ? "#38192c11" : "#fffffe14";
     c.fillRect(rng.next() * 512, rng.next() * 512, 1 + rng.next() * 4, 1.5);
   }
+  surfaceCache.set(kind, canvas);
   return canvas;
 }
 

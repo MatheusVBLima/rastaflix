@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
 
 interface VirtualJoystickProps {
   onMove: (dx: number, dz: number) => void;
@@ -8,42 +8,72 @@ interface VirtualJoystickProps {
 }
 
 const MAX_RADIUS = 44;
+const RING_RADIUS = 52;
+const DEAD_ZONE = 6;
 
 /**
- * Joystick virtual responsivo para telas touch/mobile.
- * Emite intents normalizados (-1..1) e trata pointercancel/lostpointercapture
- * para nunca deixar o personagem travado andando.
+ * Joystick virtual flutuante para telas touch/mobile.
+ * Aceita toque em toda a zona inferior esquerda, centraliza no dedo inicial,
+ * atualiza o knob direto via ref (0 re-renders durante o arraste) e garante
+ * reset no unmount/disabled/pointercancel para nunca travar o personagem andando.
  */
-export function VirtualJoystick({ onMove, disabled }: VirtualJoystickProps) {
-  const baseRef = useRef<HTMLDivElement | null>(null);
+export const VirtualJoystick = memo(function VirtualJoystick({ onMove, disabled }: VirtualJoystickProps) {
+  const zoneRef = useRef<HTMLDivElement | null>(null);
+  const ringRef = useRef<HTMLDivElement | null>(null);
+  const knobRef = useRef<HTMLDivElement | null>(null);
   const pointerIdRef = useRef<number | null>(null);
-  const centerRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
-  const [knob, setKnob] = useState<{ x: number; y: number; active: boolean }>({
-    x: 0,
-    y: 0,
-    active: false,
-  });
+  const originRef = useRef<{ x: number; y: number }>({ x: 0, y: 0 });
+  const [active, setActive] = useState(false);
+
+  const resetKnobVisual = useCallback(() => {
+    if (ringRef.current) {
+      ringRef.current.style.left = "";
+      ringRef.current.style.top = "";
+      ringRef.current.style.transform = "";
+    }
+    if (knobRef.current) {
+      knobRef.current.style.transform = "translate3d(0px, 0px, 0) scale(1)";
+    }
+  }, []);
 
   const reset = useCallback(() => {
+    const hadPointer = pointerIdRef.current !== null;
     pointerIdRef.current = null;
-    setKnob({ x: 0, y: 0, active: false });
-    onMove(0, 0);
+    resetKnobVisual();
+    setActive(false);
+    if (hadPointer) onMove(0, 0);
+  }, [onMove, resetKnobVisual]);
+
+  useEffect(() => {
+    if (disabled && pointerIdRef.current !== null) {
+      reset();
+    }
+  }, [disabled, reset]);
+
+  useEffect(() => {
+    return () => {
+      if (pointerIdRef.current !== null) {
+        pointerIdRef.current = null;
+        onMove(0, 0);
+      }
+    };
   }, [onMove]);
 
   const updateFromPointer = useCallback(
     (clientX: number, clientY: number) => {
-      const dx = clientX - centerRef.current.x;
-      const dy = clientY - centerRef.current.y;
+      const dx = clientX - originRef.current.x;
+      const dy = clientY - originRef.current.y;
       const dist = Math.hypot(dx, dy);
       const clamped = Math.min(dist, MAX_RADIUS);
       const angle = Math.atan2(dy, dx);
-      const kx = Math.cos(angle) * clamped;
-      const ky = Math.sin(angle) * clamped;
+      const kx = dist > 0 ? Math.cos(angle) * clamped : 0;
+      const ky = dist > 0 ? Math.sin(angle) * clamped : 0;
 
-      setKnob({ x: kx, y: ky, active: true });
+      if (knobRef.current) {
+        knobRef.current.style.transform = `translate3d(${kx}px, ${ky}px, 0) scale(1.06)`;
+      }
 
-      const deadZone = 6;
-      if (dist < deadZone) {
+      if (dist < DEAD_ZONE) {
         onMove(0, 0);
       } else {
         onMove(kx / MAX_RADIUS, ky / MAX_RADIUS);
@@ -56,19 +86,32 @@ export function VirtualJoystick({ onMove, disabled }: VirtualJoystickProps) {
 
   return (
     <div
-      ref={baseRef}
+      ref={zoneRef}
       role="application"
       aria-label="Controle direcional"
-      style={{ touchAction: "none" }}
+      style={{ touchAction: "none", WebkitTouchCallout: "none" }}
+      onContextMenu={(e) => e.preventDefault()}
       onPointerDown={(e) => {
         if (pointerIdRef.current !== null) return;
-        e.currentTarget.setPointerCapture(e.pointerId);
+        e.stopPropagation();
+        try {
+          e.currentTarget.setPointerCapture(e.pointerId);
+        } catch {
+          /* navegador sem suporte a pointer capture */
+        }
         pointerIdRef.current = e.pointerId;
+
         const rect = e.currentTarget.getBoundingClientRect();
-        centerRef.current = {
-          x: rect.left + rect.width / 2,
-          y: rect.top + rect.height / 2,
-        };
+        const localX = Math.max(RING_RADIUS, Math.min(rect.width - RING_RADIUS, e.clientX - rect.left));
+        const localY = Math.max(RING_RADIUS, Math.min(rect.height - RING_RADIUS, e.clientY - rect.top));
+        originRef.current = { x: rect.left + localX, y: rect.top + localY };
+
+        if (ringRef.current) {
+          ringRef.current.style.left = `${localX}px`;
+          ringRef.current.style.top = `${localY}px`;
+          ringRef.current.style.transform = "translate(-50%, -50%)";
+        }
+        setActive(true);
         updateFromPointer(e.clientX, e.clientY);
       }}
       onPointerMove={(e) => {
@@ -86,15 +129,27 @@ export function VirtualJoystick({ onMove, disabled }: VirtualJoystickProps) {
       onLostPointerCapture={() => {
         if (pointerIdRef.current !== null) reset();
       }}
-      className="relative flex size-28 select-none items-center justify-center rounded-full border-2 border-white/25 bg-black/35 backdrop-blur-sm md:hidden [@media(any-pointer:coarse)]:flex!"
+      className="relative h-44 w-48 max-w-[46cqw] select-none md:hidden [@media(any-pointer:coarse)]:block!"
     >
-      <div className="pointer-events-none size-14 rounded-full border border-white/15" />
       <div
-        className="pointer-events-none absolute size-12 rounded-full border-2 border-yellow-300/90 bg-yellow-400/80 shadow-lg transition-transform duration-75"
-        style={{
-          transform: `translate3d(${knob.x}px, ${knob.y}px, 0) scale(${knob.active ? 1.06 : 1})`,
-        }}
-      />
+        ref={ringRef}
+        className={
+          active
+            ? "pointer-events-none absolute flex size-[104px] items-center justify-center rounded-full border-2 border-white/40 bg-black/45"
+            : "pointer-events-none absolute bottom-4 left-4 flex size-24 items-center justify-center rounded-full border-2 border-white/25 bg-black/35 opacity-80"
+        }
+      >
+        <div className="pointer-events-none size-12 rounded-full border border-white/15" />
+        <div
+          ref={knobRef}
+          className={
+            active
+              ? "pointer-events-none absolute size-12 rounded-full border-2 border-yellow-300/95 bg-yellow-400/85 shadow-lg transition-none"
+              : "pointer-events-none absolute size-11 rounded-full border-2 border-yellow-300/85 bg-yellow-400/75 shadow-lg transition-transform duration-100"
+          }
+          style={{ transform: "translate3d(0px, 0px, 0) scale(1)" }}
+        />
+      </div>
     </div>
   );
-}
+});

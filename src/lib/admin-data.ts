@@ -121,7 +121,7 @@ type VoteRow = { user_id: string; season_id: string; category_id: string };
 const getAllScores = cache(() =>
   selectAll<ScoreRow>(
     "game_scores",
-    "user_id, score, player_name, player_avatar, created_at, game_slug, mode, outcome, start_map, reached_map, survival_seconds, difficulty, verified, flags, loadout"
+    "user_id, score, player_name, player_avatar, created_at, game_slug, mode, outcome, start_map, reached_map, survival_seconds, difficulty, challenge_week, verified, flags, loadout"
   )
 );
 const getAllVotes = cache(() =>
@@ -135,11 +135,13 @@ export async function fetchAdminUsers(): Promise<AdminUserRow[]> {
     getAllVotes(),
   ]);
 
-  const plays = new Map<string, { n: number; best: number }>();
+  const plays = new Map<string, { n: number; best: number | null }>();
   for (const s of scores) {
-    const cur = plays.get(s.user_id) ?? { n: 0, best: 0 };
+    const cur = plays.get(s.user_id) ?? { n: 0, best: null };
     cur.n += 1;
-    cur.best = Math.max(cur.best, s.score);
+    if (s.verified === true) {
+      cur.best = cur.best === null ? s.score : Math.max(cur.best, s.score);
+    }
     plays.set(s.user_id, cur);
   }
   const voteCount = new Map<string, number>();
@@ -231,10 +233,13 @@ export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
   // Jogos
   const dayIndex = new Map(days.map((d, i) => [d, i]));
   const playsByDay: DailyPoint[] = days.map((day) => ({ day, value: 0 }));
+  const uniquePlayers = new Set<string>();
   const best = new Map<string, TopPlayer>();
   for (const s of scores) {
+    uniquePlayers.add(s.user_id);
     const i = dayIndex.get(s.created_at.slice(0, 10));
     if (i !== undefined) playsByDay[i].value++;
+    if (s.verified !== true) continue;
     const cur = best.get(s.user_id);
     if (!cur) {
       best.set(s.user_id, {
@@ -279,7 +284,7 @@ export async function fetchAdminDashboard(): Promise<AdminDashboardData> {
     },
     games: {
       totalPlays: scores.length,
-      uniquePlayers: best.size,
+      uniquePlayers: uniquePlayers.size,
       playsLast30d: playsByDay.reduce((acc, d) => acc + d.value, 0),
       playsByDay,
       topPlayers,

@@ -18,6 +18,7 @@ import {
   Gem,
   Crown,
   Flame,
+  GraduationCap,
   Heart,
   LogOut,
   MapPin,
@@ -26,8 +27,10 @@ import {
   Pause,
   Play,
   RotateCcw,
+  Shield,
   ShieldAlert,
   Skull,
+  Sparkles,
   Swords,
   Trophy,
   Volume2,
@@ -37,6 +40,18 @@ import {
 import { toast } from "sonner";
 import { submitGameScore } from "@/actions/gameScoreActions";
 import { HERO_TRIAL } from "@/lib/games/ilha-do-avo/heroTrial";
+import { bossVulnerability, GUARD_SPECIALS } from "@/lib/games/ilha-do-avo/combatBalance";
+import {
+  loadAccessibilitySettings,
+  saveAccessibilitySettings,
+  type AccessibilitySettings,
+} from "@/lib/games/ilha-do-avo/accessibility";
+import {
+  MUTATOR_BY_ID,
+  mutatorSushiBonusPct,
+  sanitizeMutators,
+  type MutatorId,
+} from "@/lib/games/ilha-do-avo/mutators";
 import { bossRushRules } from "@/lib/games/ilha-do-avo/stageEvents";
 import { clearGameRun, syncGameRun, uploadGameRun } from "@/actions/gameSaveActions";
 import { IlhaDoAvoEngine } from "@/lib/games/ilha-do-avo/engine";
@@ -45,6 +60,7 @@ import {
   DIFFICULTY_LIST,
   MAP_DEFINITIONS,
   MAP_LIST,
+  SYNERGIES,
 } from "@/lib/games/ilha-do-avo/content";
 import { challengeSeed, challengeWeekOf } from "@/lib/games/ilha-do-avo/challenge";
 import { OVELHERA, RUN_STORY, STAGE_STORY, stageIntro, type StageIntro } from "@/lib/games/ilha-do-avo/lore";
@@ -85,6 +101,8 @@ import { VirtualJoystick } from "./VirtualJoystick";
 import { GameGuide } from "./GameGuide";
 import { RunSetup } from "./RunSetup";
 import { RunAnalysis } from "./RunAnalysis";
+import { isTutorialDone, TutorialOverlay } from "./TutorialOverlay";
+import { GameSpeech } from "./GameSpeech";
 
 const locationArt = {
   ilha_avo_romeno: TreePalm,
@@ -101,6 +119,12 @@ const SEEN_INTROS_KEY = "rastaflix_ovelhera_seen_intros_v2";
 /** Intervalo mínimo entre cópias do save na conta durante o jogo. */
 const CLOUD_SAVE_INTERVAL_MS = 60_000;
 const LOCAL_BEST_KEY = "rastaflix_ilha_do_avo_best_score";
+
+function isChallengeWeekExpired(week?: string | null): boolean {
+  if (!week) return false;
+  const accepted = [challengeWeekOf(), challengeWeekOf(new Date(Date.now() - 86_400_000))];
+  return !accepted.includes(week);
+}
 
 function formatClock(totalSeconds: number): string {
   const mins = Math.floor(totalSeconds / 60);
@@ -121,7 +145,12 @@ export function IlhaDoAvoGame() {
   // Perfil dono do save local: a conta, ou "guest" para visitante. null enquanto o Clerk carrega.
   const saveProfile = isLoaded ? (userId ?? GUEST_PROFILE) : null;
   const saveProfileRef = useRef<string | null>(saveProfile);
-  const [confirmSave, setConfirmSave] = useState<"discard" | "weekly" | "free" | null>(null);
+  // Perfil fixado ao iniciar/retomar a partida, para evitar que login no meio de uma run de visitante sobrescreva a nuvem da conta.
+  const runProfileRef = useRef<string | null>(null);
+  const [confirmSave, setConfirmSave] = useState<"discard" | "weekly" | "free" | "tutorial" | null>(null);
+  const [tutorialActive, setTutorialActive] = useState(false);
+  const [tutorialMoved, setTutorialMoved] = useState(false);
+  const [accessibility, setAccessibility] = useState<AccessibilitySettings>(() => loadAccessibilitySettings());
   const [syncing, setSyncing] = useState(false);
   const [savedRun, setSavedRun] = useState<SavedRun | null>(null);
   const activeRunIdRef = useRef<string | null>(null);
@@ -158,8 +187,10 @@ export function IlhaDoAvoGame() {
   const talent = career?.progress?.talents.includes(preferredTalent) ? preferredTalent : "neutro";
   const [preferredSkin, setPreferredSkin] = useState(DEFAULT_SKIN_ID);
   const [preferredStart, setPreferredStart] = useState<WeaponId>("pedra");
+  const [preferredMutators, setPreferredMutators] = useState<MutatorId[]>([]);
   const ownedSkins = career?.collection.ownedSkins ?? [DEFAULT_SKIN_ID];
   const unlockedStarts = (career?.collection.startWeapons ?? ["pedra"]) as WeaponId[];
+  const skillNodes = career?.collection.skillNodes ?? [];
   const skinId = ownedSkins.includes(preferredSkin) ? preferredSkin : DEFAULT_SKIN_ID;
   const startWeapon = unlockedStarts.includes(preferredStart) ? preferredStart : "pedra";
 
@@ -171,31 +202,39 @@ export function IlhaDoAvoGame() {
         startWeapon?: WeaponId;
         hero?: Hero;
         talent?: Talent;
+        mutators?: MutatorId[];
       };
       setPreferredHero(restoreHero(stored.hero));
       setPreferredTalent(stored.talent ?? "neutro");
       setPreferredSkin(stored.skin ?? DEFAULT_SKIN_ID);
       setPreferredStart(stored.startWeapon ?? "pedra");
+      setPreferredMutators(sanitizeMutators(stored.mutators));
     } catch {
       setPreferredHero("ovelhera");
       setPreferredTalent("neutro");
       setPreferredSkin(DEFAULT_SKIN_ID);
       setPreferredStart("pedra");
+      setPreferredMutators([]);
     }
   }, [saveProfile]);
 
   const savePreferences = useCallback(
-    (next: { skin?: string; startWeapon?: WeaponId; hero?: Hero; talent?: Talent }) => {
+    (next: { skin?: string; startWeapon?: WeaponId; hero?: Hero; talent?: Talent; mutators?: MutatorId[] }) => {
       if (!saveProfile) return;
       try {
         localStorage.setItem(PREFERENCES_KEY + saveProfile, JSON.stringify({
-          skin: preferredSkin, startWeapon: preferredStart, hero: preferredHero, talent: preferredTalent, ...next,
+          skin: preferredSkin,
+          startWeapon: preferredStart,
+          hero: preferredHero,
+          talent: preferredTalent,
+          mutators: preferredMutators,
+          ...next,
         }));
       } catch {
         /* ignore */
       }
     },
-    [saveProfile, preferredSkin, preferredStart, preferredHero, preferredTalent]
+    [saveProfile, preferredSkin, preferredStart, preferredHero, preferredTalent, preferredMutators]
   );
   const selectSkin = useCallback(
     (id: string) => {
@@ -208,6 +247,27 @@ export function IlhaDoAvoGame() {
   useEffect(() => {
     if (engineReady) engineRef.current?.setSkin(skinById(skinId));
   }, [skinId, engineReady]);
+
+  useEffect(() => {
+    if (engineReady) engineRef.current?.setAccessibility(accessibility);
+  }, [accessibility, engineReady]);
+
+  const handleAccessibilityChange = useCallback((next: AccessibilitySettings) => {
+    setAccessibility(next);
+    saveAccessibilitySettings(next);
+    engineRef.current?.setAccessibility(next);
+  }, []);
+
+  useEffect(() => {
+    if (!tutorialActive || tutorialMoved || hud?.phase !== "playing") return;
+    const onMoveKey = (e: KeyboardEvent) => {
+      if (["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.code)) {
+        setTutorialMoved(true);
+      }
+    };
+    window.addEventListener("keydown", onMoveKey);
+    return () => window.removeEventListener("keydown", onMoveKey);
+  }, [tutorialActive, tutorialMoved, hud?.phase]);
 
   useEffect(() => {
     if (hud?.phase === "title") engineRef.current?.previewHero(preview ?? hero, preview !== null);
@@ -252,6 +312,9 @@ export function IlhaDoAvoGame() {
   const [pauseAction, setPauseAction] = useState<"restart" | "end" | null>(null);
   const [exitFailed, setExitFailed] = useState(false);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [pseudoFullscreen, setPseudoFullscreen] = useState(false);
+  const inRun = Boolean(hud && hud.phase !== "title");
+  const [fitLandscape, setFitLandscape] = useState(false);
   const [localBest, setLocalBest] = useState<number>(0);
   const [saveState, setSaveState] = useState<"idle" | "saving" | "saved" | "error">("idle");
   const [saveMessage, setSaveMessage] = useState<string>("");
@@ -281,8 +344,11 @@ export function IlhaDoAvoGame() {
         if (snapshot.phase !== "paused" && snapshot.phase !== "title") setAudioOpen(false);
       },
       (save, reason) => {
-        const profile = saveProfileRef.current ?? GUEST_PROFILE;
-        const signedIn = profile !== GUEST_PROFILE && saveProfileRef.current !== null;
+        const profile = runProfileRef.current ?? saveProfileRef.current ?? GUEST_PROFILE;
+        const signedIn =
+          profile !== GUEST_PROFILE &&
+          saveProfileRef.current !== null &&
+          profile === saveProfileRef.current;
         if (save) {
           const stored = storeSavedRun(profile, save);
           activeRunIdRef.current = save.runId;
@@ -297,6 +363,7 @@ export function IlhaDoAvoGame() {
           clearSavedRun(profile);
           setSavedRun(null);
           const runId = activeRunIdRef.current;
+          runProfileRef.current = null;
           if (signedIn && runId) void clearGameRun(GAME_SLUG, runId).catch(() => undefined);
           return true;
         }
@@ -314,6 +381,9 @@ export function IlhaDoAvoGame() {
 
     return () => {
       window.removeEventListener("pagehide", onPageHide);
+      if (process.env.NODE_ENV !== "production") {
+        delete (window as unknown as { __ovelhera?: IlhaDoAvoEngine }).__ovelhera;
+      }
       engine.dispose();
       engineRef.current = null;
     };
@@ -356,7 +426,22 @@ export function IlhaDoAvoGame() {
           current = null;
         }
         const latest = newerSave(current, res.cloud ?? null);
-        if (latest && latest !== current) storeSavedRun(saveProfile, latest);
+        if (latest && latest !== current) {
+          storeSavedRun(saveProfile, latest);
+        } else if (
+          latest &&
+          current &&
+          latest === current &&
+          (!res.cloud ||
+            res.cloud.runId !== latest.runId ||
+            res.cloud.savedAt < latest.savedAt ||
+            res.cloud.elapsedSeconds < latest.elapsedSeconds ||
+            res.cloud.endlessMode !== latest.endlessMode)
+        ) {
+          // O save local venceu a nuvem (ou a nuvem estava vazia): reenvia para sincronizar entre aparelhos.
+          lastCloudUploadRef.current = Date.now();
+          void uploadGameRun(GAME_SLUG, latest).catch(() => undefined);
+        }
         current = latest;
         // Só oferece o save se o jogador ainda está na tela inicial
         if (engineRef.current?.serializeRun() === null) setSavedRun(current);
@@ -374,11 +459,33 @@ export function IlhaDoAvoGame() {
 
   useEffect(() => {
     const onFsChange = () => {
-      setIsFullscreen(Boolean(document.fullscreenElement));
+      const nativeFs = Boolean(document.fullscreenElement);
+      setIsFullscreen(nativeFs);
+      if (nativeFs) setPseudoFullscreen(false);
     };
     document.addEventListener("fullscreenchange", onFsChange);
     return () => document.removeEventListener("fullscreenchange", onFsChange);
   }, []);
+
+  // Ao girar o celular, o cabeçalho do site não pode empurrar o controle
+  // para fora da tela. Sair manualmente continua valendo até a próxima rotação.
+  useEffect(() => {
+    const shortScreen = window.matchMedia("(orientation: landscape) and (max-height: 500px) and (any-pointer: coarse)");
+    const fit = () => setFitLandscape(inRun && shortScreen.matches && !document.fullscreenElement);
+    fit();
+    shortScreen.addEventListener("change", fit);
+    return () => shortScreen.removeEventListener("change", fit);
+  }, [inRun]);
+
+  const cssFullscreen = pseudoFullscreen || fitLandscape;
+  useEffect(() => {
+    if (!cssFullscreen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [cssFullscreen]);
 
   // Envia um resultado e o remove da fila local, a menos que a falha seja temporária.
   const sendPendingScore = useCallback(
@@ -414,12 +521,6 @@ export function IlhaDoAvoGame() {
   // Salva o resumo de uma run (recorde local + ranking global). Idempotente por run.
   const persistSummary = useCallback(
     (summary: RunSummary) => {
-      // Uma submissão por partida e modalidade (a campanha vencida e sua
-      // continuação no infinito compartilham o runId)
-      const submissionKey = `${summary.runId}:${summary.mode}`;
-      if (submittedRunKeyRef.current === submissionKey) return;
-      submittedRunKeyRef.current = submissionKey;
-
       setLocalBest((prev) => {
         const next = Math.max(prev, summary.score);
         try {
@@ -435,6 +536,12 @@ export function IlhaDoAvoGame() {
         setSaveMessage("");
         return;
       }
+
+      // Uma submissão por partida e modalidade (a campanha vencida e sua
+      // continuação no infinito compartilham o runId). Só trava após confirmar conta.
+      const submissionKey = `${summary.runId}:${summary.mode}`;
+      if (submittedRunKeyRef.current === submissionKey) return;
+      submittedRunKeyRef.current = submissionKey;
 
       const pending: PendingScore = {
         userId,
@@ -513,6 +620,8 @@ export function IlhaDoAvoGame() {
 
   const handleReturnToTitle = useCallback(() => {
     saveInProgressRun();
+    runProfileRef.current = null;
+    setTutorialActive(false);
     if (hud) setSelectedMap(hud.mapId);
     engineRef.current?.returnToTitle();
   }, [hud, saveInProgressRun]);
@@ -523,6 +632,8 @@ export function IlhaDoAvoGame() {
       setExitFailed(true);
       return;
     }
+    runProfileRef.current = null;
+    setTutorialActive(false);
     setSavedRun(save);
     setSelectedMap(save.mapId);
   }, []);
@@ -547,8 +658,9 @@ export function IlhaDoAvoGame() {
   };
 
   const tryHero = (id: Hero, weapon: WeaponId) => {
+    setTutorialActive(false);
     engineRef.current?.startNewRun(HERO_TRIAL.map, { trial: true, hero: id, startWeapon: weapon });
-    if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+    if (!document.fullscreenElement && !pseudoFullscreen) stageRef.current?.scrollIntoView({ block: "center" });
   };
 
   const leaveTrial = () => {
@@ -565,25 +677,28 @@ export function IlhaDoAvoGame() {
     submittedRunKeyRef.current = null;
     setSaveState("idle");
     setSaveMessage("");
+    setTutorialActive(false);
+    runProfileRef.current = saveProfileRef.current ?? GUEST_PROFILE;
     const resumed = engineRef.current?.resumeRun(savedRun);
     if (resumed) {
       activeRunIdRef.current = savedRun.runId;
       setSelectedMap(savedRun.mapId);
       setSavedRun(null);
-      if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+      if (!document.fullscreenElement && !pseudoFullscreen) stageRef.current?.scrollIntoView({ block: "center" });
     } else {
+      runProfileRef.current = null;
       // Save de uma versão antiga das regras: não dá para retomar
       if (saveProfile) clearSavedRun(saveProfile);
       setSavedRun(null);
       toast.error("Essa partida foi salva em uma versão antiga do jogo e não pode ser retomada.");
     }
-  }, [savedRun, saveProfile]);
+  }, [savedRun, saveProfile, pseudoFullscreen]);
 
   // Descartar encerra a partida salva: ela é registrada como abandonada, uma única vez
   const discardSavedRun = useCallback(() => {
     if (!savedRun) return;
     const summary = savedRun.abandonSummary;
-    if (savedRun.phase !== "victory" && (summary.score > 0 || summary.kills > 0)) persistSummary(summary);
+    if (summary && savedRun.phase !== "victory" && (summary.score > 0 || summary.kills > 0)) persistSummary(summary);
     if (saveProfile) clearSavedRun(saveProfile);
     if (saveProfile && saveProfile !== GUEST_PROFILE) {
       void clearGameRun(GAME_SLUG, savedRun.runId).catch(() => undefined);
@@ -592,11 +707,12 @@ export function IlhaDoAvoGame() {
   }, [savedRun, saveProfile, persistSummary]);
 
   const handleStart = useCallback(
-    (overrideMapId?: MapId, mode: "free" | "weekly" | "same" | "rush" = "free") => {
+    (overrideMapId?: MapId, mode: "free" | "weekly" | "same" | "rush" | "tutorial" = "free") => {
       if (mode === "rush" || (mode === "same" && hud?.bossRush)) {
+        setTutorialActive(false);
         setSelectedMap(MAP_IDS[0]);
         engineRef.current?.startNewRun(MAP_IDS[0], { bossRush: true });
-        if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+        if (!document.fullscreenElement && !pseudoFullscreen) stageRef.current?.scrollIntoView({ block: "center" });
         return;
       }
       // Começar outra partida encerra a que estava salva
@@ -606,47 +722,95 @@ export function IlhaDoAvoGame() {
       submittedRunKeyRef.current = null;
       setSaveState("idle");
       setSaveMessage("");
+      runProfileRef.current = saveProfileRef.current ?? GUEST_PROFILE;
       // "same" repete as regras da partida atual (reiniciar fase, jogar de novo)
-      const weekly = mode === "weekly" || (mode === "same" && Boolean(hud?.challengeWeek));
+      const isTutorialRun = mode === "tutorial";
+      const weekly = !isTutorialRun && (mode === "weekly" || (mode === "same" && Boolean(hud?.challengeWeek)));
       const week = challengeWeekOf();
-      // O desafio semanal tem regras fixas: primeira fase, dificuldade normal, semente da semana
-      const target = weekly ? MAP_IDS[0] : (overrideMapId ?? selectedMap);
+      // O desafio semanal tem regras fixas: primeira fase, dificuldade normal, semente da semana.
+      // Em "Jogar de novo" após retomada, preserva startMapId para manter Campanha como Campanha.
+      const target =
+        isTutorialRun || weekly
+          ? MAP_IDS[0]
+          : (overrideMapId ?? (mode === "same" ? (hud?.summary?.startMapId ?? hud?.startMapId ?? selectedMap) : selectedMap));
       setSelectedMap(target);
+      const runDifficulty = isTutorialRun || weekly ? "normal" : mode === "same" && hud ? hud.difficulty : difficulty;
+      const runMutators =
+        isTutorialRun || weekly
+          ? []
+          : mode === "same" && hud
+            ? sanitizeMutators(hud.mutators ?? preferredMutators)
+            : preferredMutators;
+      const shouldShowTutorial =
+        isTutorialRun ||
+        (mode === "free" && target === MAP_IDS[0] && runDifficulty === "normal" && !isTutorialDone());
+      setTutorialActive(shouldShowTutorial);
+      setTutorialMoved(false);
       engineRef.current?.startNewRun(
         target,
         weekly
           ? { seed: challengeSeed(week), difficulty: "normal", challengeWeek: week }
-          : mode === "same" && hud
-            ? { difficulty: hud.difficulty, startWeapon: hud.startWeapon, hero: hud.hero, talent: hud.talent }
-            : { difficulty, startWeapon, hero, talent }
+          : isTutorialRun
+            ? { difficulty: "normal", startWeapon, hero, talent, skills: skillNodes, mutators: [] }
+            : mode === "same" && hud
+              ? {
+                  difficulty: hud.difficulty,
+                  startWeapon: hud.startWeapon,
+                  hero: hud.hero,
+                  talent: hud.talent,
+                  skills: skillNodes,
+                  mutators: runMutators,
+                }
+              : { difficulty, startWeapon, hero, talent, skills: skillNodes, mutators: runMutators }
       );
-      if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+      if (!document.fullscreenElement && !pseudoFullscreen) stageRef.current?.scrollIntoView({ block: "center" });
     },
-    [selectedMap, difficulty, startWeapon, hero, talent, hud, saveInProgressRun, discardSavedRun]
+    [selectedMap, difficulty, startWeapon, hero, talent, skillNodes, preferredMutators, hud, pseudoFullscreen, saveInProgressRun, discardSavedRun]
   );
 
   const handleJoystickMove = useCallback((dx: number, dz: number) => {
+    if (Math.hypot(dx, dz) > 0.1) setTutorialMoved(true);
     engineRef.current?.setVirtualMove(dx, dz);
   }, []);
 
   const toggleFullscreen = useCallback(async () => {
     const el = stageRef.current;
     if (!el) return;
-    try {
-      if (!document.fullscreenElement) {
-        await el.requestFullscreen();
-      } else {
-        await document.exitFullscreen();
-      }
-    } catch {
-      /* navegador sem suporte */
+    if (cssFullscreen) {
+      setFitLandscape(false);
+      setPseudoFullscreen(false);
+      return;
     }
-  }, []);
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch {
+        setIsFullscreen(false);
+      }
+      return;
+    }
+    if (typeof el.requestFullscreen === "function") {
+      try {
+        await el.requestFullscreen();
+        return;
+      } catch {
+        /* Fallback CSS para navegadores móveis (ex.: iOS Safari) */
+      }
+    }
+    setPseudoFullscreen(true);
+  }, [cssFullscreen]);
 
+  const bossHud = hud?.boss ?? null;
+  const minibossHud = hud?.miniboss ?? null;
+  const expanded = isFullscreen || cssFullscreen;
+  const savedChallengeExpired = isChallengeWeekExpired(savedRun?.challengeWeek);
   const hpPct = hud ? Math.max(0, Math.min(100, (hud.hp / Math.max(1, hud.maxHp)) * 100)) : 100;
   const xpPct = hud ? Math.max(0, Math.min(100, (hud.xp / Math.max(1, hud.xpToNext)) * 100)) : 0;
   const activeMapDef = MAP_DEFINITIONS[hud?.mapId ?? selectedMap];
   const promptAudio = hud?.phase === "title" && hud.needsAudioGesture && !hud.muted && hud.music > 0;
+  const stageWidth = stageRef.current?.clientWidth ?? 0;
+  const stageHeight = stageRef.current?.clientHeight ?? 0;
+  const compactTutorial = stageWidth < 640 || stageHeight < 500;
 
   return (
     <div className="space-y-4">
@@ -654,11 +818,22 @@ export function IlhaDoAvoGame() {
       <div
         ref={stageRef}
         onClick={() => engineRef.current?.enableTitleAudio()}
+        style={
+          expanded
+            ? {
+                paddingTop: "env(safe-area-inset-top)",
+                paddingBottom: "env(safe-area-inset-bottom)",
+                paddingLeft: "env(safe-area-inset-left)",
+                paddingRight: "env(safe-area-inset-right)",
+              }
+            : undefined
+        }
         className={cn(
           "@container relative overflow-hidden border bg-black shadow-2xl select-none",
-          isFullscreen
-            ? "h-screen w-screen rounded-none border-0"
-            : "h-[min(76svh,840px)] min-h-[565px] w-full rounded-2xl md:min-h-[505px]"
+          hud?.phase === "playing" && "overscroll-none [-webkit-touch-callout:none]",
+          expanded
+            ? "fixed inset-0 z-[100] h-dvh w-full rounded-none border-0"
+            : "h-[min(76svh,840px)] min-h-[min(565px,calc(100svh-1rem))] w-full rounded-2xl md:min-h-[min(505px,calc(100svh-1rem))]"
         )}
       >
         {/* Canvas WebGL Three.js */}
@@ -668,35 +843,48 @@ export function IlhaDoAvoGame() {
           <div
             className="pointer-events-none absolute inset-0"
             style={{
-              background: `radial-gradient(ellipse, transparent 50%, rgba(15,17,37,.19)), radial-gradient(ellipse, transparent 53%, rgba(235,39,53,${hud.hurt * 0.66}))`,
+              background: `radial-gradient(ellipse, transparent 50%, rgba(15,17,37,.19)), radial-gradient(ellipse, transparent 53%, rgba(235,39,53,${accessibility.reduceFlash ? 0 : hud.hurt * 0.66}))`,
             }}
           />
         )}
 
-        {/* Números de dano flutuantes */}
-        {hud && hud.phase === "playing" && hud.damageNumbers.length > 0 && (
+        {/* Números de dano flutuantes (posicionamento via translate3d sem filtro CSS caro) */}
+        {hud && hud.phase === "playing" && accessibility.showDamageNumbers && hud.damageNumbers.length > 0 && (
           <div className="pointer-events-none absolute inset-0 overflow-hidden">
-            {hud.damageNumbers.map((d) => (
-              <span
-                key={d.id}
-                style={{
-                  left: `${d.x}%`,
-                  top: `${d.y}%`,
-                  opacity: d.alpha,
-                  textShadow: "0 2px 0 #22192b, 1px 0 2px #22192b, -1px 0 2px #22192b",
-                  transform: "translate(-50%, -50%)",
-                }}
-                className={cn(
-                  "absolute font-display text-sm font-bold tabular-nums drop-shadow-[0_2px_3px_rgba(0,0,0,0.9)]",
-                  d.kind === "crit" && "text-base text-yellow-300",
-                  d.kind === "heal" && "text-base text-sky-300",
-                  d.kind === "player" && "text-base text-rose-400",
-                  d.kind === "normal" && "text-white"
-                )}
-              >
-                {d.text}
-              </span>
-            ))}
+            {hud.damageNumbers.map((d) => {
+              const style =
+                stageWidth > 0 && stageHeight > 0
+                  ? {
+                      left: 0,
+                      top: 0,
+                      opacity: d.alpha,
+                      textShadow: "0 2px 0 #22192b, 1px 0 2px #22192b, -1px 0 2px #22192b",
+                      transform: `translate3d(${((d.x * stageWidth) / 100).toFixed(1)}px, ${((d.y * stageHeight) / 100).toFixed(1)}px, 0) translate(-50%, -50%)`,
+                      willChange: "transform, opacity",
+                    }
+                  : {
+                      left: `${d.x}%`,
+                      top: `${d.y}%`,
+                      opacity: d.alpha,
+                      textShadow: "0 2px 0 #22192b, 1px 0 2px #22192b, -1px 0 2px #22192b",
+                      transform: "translate3d(-50%, -50%, 0)",
+                    };
+              return (
+                <span
+                  key={d.id}
+                  style={style}
+                  className={cn(
+                    "absolute font-display text-sm font-bold tabular-nums",
+                    d.kind === "crit" && "text-base text-yellow-300",
+                    d.kind === "heal" && "text-base text-sky-300",
+                    d.kind === "player" && "text-base text-rose-400",
+                    d.kind === "normal" && "text-white"
+                  )}
+                >
+                  {d.text}
+                </span>
+              );
+            })}
           </div>
         )}
 
@@ -712,16 +900,19 @@ export function IlhaDoAvoGame() {
             </div>
 
             {/* Zona Superior da HUD */}
-            <div className="pointer-events-none absolute inset-x-0 top-3 z-20 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-start gap-1 px-2 @min-[720px]:px-4">
+            <div
+              style={expanded ? { top: "calc(0.75rem + env(safe-area-inset-top))", left: "env(safe-area-inset-left)", right: "env(safe-area-inset-right)" } : undefined}
+              className="pointer-events-none absolute inset-x-0 top-3 z-20 grid grid-cols-[auto_1fr_auto] items-start gap-1 px-1 @min-[400px]:grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] @min-[400px]:px-2 @min-[720px]:px-4"
+            >
               {/* Vida, habilidades e passivas */}
-              <div className="flex min-w-0 flex-col items-start gap-2">
-                <div className="flex items-center gap-1.5 rounded-lg border border-white/15 bg-black/65 px-2.5 py-1.5 text-white backdrop-blur-md">
-                  <span className="flex size-7 items-center justify-center rounded-md bg-white font-display text-xs font-bold text-black tabular-nums">
+              <div className="flex min-w-0 flex-col items-start gap-2 @max-[400px]:w-[clamp(5rem,30cqw,7.5rem)]">
+                <div className="flex items-center gap-1 rounded-lg border border-white/15 bg-black/75 px-1 py-1.5 text-white @min-[400px]:gap-1.5 @min-[400px]:px-2.5 [@media(hover:hover)_and_(pointer:fine)]:bg-black/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md">
+                  <span className="flex size-6 items-center justify-center rounded-md bg-white font-display text-xs font-bold text-black tabular-nums @min-[400px]:size-7">
                     {hud.level}
                   </span>
-                  <div className="w-17 @min-[550px]:w-28 @min-[920px]:w-36">
+                  <div className="w-13 @min-[350px]:w-17 @min-[550px]:w-28 @min-[920px]:w-36">
                     <div className="mb-0.5 flex items-center justify-between text-[11px] font-semibold">
-                      <span className="inline-flex items-center gap-1 text-rose-300 max-[550px]:text-[0px]">
+                      <span className="hidden items-center gap-1 text-rose-300 @min-[350px]:inline-flex @max-[550px]:text-[0px]">
                         <Heart className="size-3 fill-rose-500 text-rose-500" aria-hidden />
                         HP
                       </span>
@@ -747,7 +938,7 @@ export function IlhaDoAvoGame() {
                     { label: "Passivas", slots: hud.passives, Icon: Gem, color: "text-teal-300" },
                   ] as const).map(({ label, slots, Icon, color }) =>
                     slots.length > 0 && (
-                      <div key={label} role="group" aria-label={label} className="flex items-center gap-0.5 rounded-lg bg-slate-950/65 p-0.5 @min-[680px]:gap-1 @min-[680px]:p-1">
+                      <div key={label} role="group" aria-label={label} className="flex items-center gap-0.5 rounded-lg bg-slate-950/75 p-0.5 @min-[680px]:gap-1 @min-[680px]:p-1">
                         <Icon aria-hidden className={cn("mx-0.5 size-3 @min-[680px]:size-4", color)} />
                         {slots.map((slot) => (
                           <span
@@ -768,17 +959,46 @@ export function IlhaDoAvoGame() {
                   )}
                 </div>
 
-                {hud.redBullBoostRemaining > 0 && (
-                  <div className="inline-flex w-fit items-center gap-1.5 rounded-md border border-sky-400/50 bg-sky-500/25 px-2 py-0.5 text-xs font-semibold text-sky-200 backdrop-blur-sm">
-                    <Zap className="size-3.5 fill-sky-300 text-sky-300" aria-hidden />
-                    Red Boy <span className="tabular-nums">{hud.redBullBoostRemaining.toFixed(1)}s</span>
+                {(hud.redBullBoostRemaining > 0 || hud.reviveReady || (hud.activeSynergies && hud.activeSynergies.length > 0)) && (
+                  <div className="flex flex-wrap items-center gap-1">
+                    {hud.redBullBoostRemaining > 0 && (
+                      <div className="inline-flex w-fit items-center gap-1 rounded-md border border-sky-400/50 bg-sky-950/85 px-2 py-0.5 text-[11px] font-semibold text-sky-200 [@media(hover:hover)_and_(pointer:fine)]:bg-sky-500/25 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-sm">
+                        <Zap className="size-3 fill-sky-300 text-sky-300" aria-hidden />
+                        Red Boy <span className="tabular-nums">{hud.redBullBoostRemaining.toFixed(1)}s</span>
+                      </div>
+                    )}
+                    {hud.reviveReady && (
+                      <div
+                        title="Segunda chance pronta (Árvore de Habilidades)"
+                        className="inline-flex w-fit items-center gap-1 rounded-md border border-emerald-400/55 bg-emerald-950/85 px-1.5 py-0.5 text-[11px] font-semibold text-emerald-200"
+                      >
+                        <Shield className="size-3 text-emerald-300" aria-hidden />
+                        <span className="hidden @min-[550px]:inline">Reviver</span>
+                      </div>
+                    )}
+                    {hud.activeSynergies && hud.activeSynergies.length > 0 && (
+                      <div
+                        title={hud.activeSynergies
+                          .map((id) => SYNERGIES.find((s) => s.id === id)?.name ?? id)
+                          .join(" · ")}
+                        className="inline-flex w-fit items-center gap-1 rounded-md border border-amber-300/45 bg-slate-950/85 px-1.5 py-0.5 text-[11px] font-semibold text-amber-200"
+                      >
+                        <Sparkles className="size-3 text-amber-300" aria-hidden />
+                        <span className="tabular-nums @min-[760px]:hidden">{hud.activeSynergies.length}</span>
+                        <span className="hidden @min-[760px]:inline">
+                          {hud.activeSynergies.length === 1
+                            ? (SYNERGIES.find((s) => s.id === hud.activeSynergies![0])?.name ?? "1 sinergia")
+                            : `${hud.activeSynergies.length} sinergias`}
+                        </span>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
 
-              {/* Centro: Fase atual + Cronômetro + Boss + Portal */}
-              <div className="flex flex-col items-center gap-1.5 @min-[960px]:relative">
-                <div className="flex flex-col items-center justify-center gap-0 rounded-lg border border-white/15 bg-slate-950/80 px-1.5 py-1 @min-[600px]:flex-row @min-[600px]:gap-2 @min-[600px]:px-3 text-white backdrop-blur-md">
+              {/* Centro: Fase atual + Cronômetro + Boss / Miniboss + Portal */}
+              <div className="relative flex flex-col items-center gap-1.5">
+                <div className="flex flex-col items-center justify-center gap-0 rounded-lg border border-white/15 bg-slate-950/85 px-1.5 py-1 text-white @min-[600px]:flex-row @min-[600px]:gap-2 @min-[600px]:px-3 [@media(hover:hover)_and_(pointer:fine)]:bg-slate-950/80 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md">
                   <span className="hidden items-center gap-1 text-xs font-medium text-white/80 @min-[925px]:inline-flex">
                     <MapPin className="size-3.5" aria-hidden />
                     {hud.mapOrder}/{hud.totalMaps} {hud.mapName}
@@ -806,37 +1026,84 @@ export function IlhaDoAvoGame() {
                   )}
                 </div>
 
-                <div className="absolute top-[calc(100%+0.45rem)] left-1/2 flex w-[min(66cqw,420px)] -translate-x-1/2 flex-col items-center gap-1.5 text-center">
+                <div
+                  className={cn(
+                    "absolute left-1/2 flex w-[min(78cqw,420px)] -translate-x-1/2 flex-col items-center gap-1.5 text-center @min-[600px]:top-[calc(100%+0.45rem)] @min-[600px]:w-[min(66cqw,420px)]",
+                    hud.passives.length > 0 ? "top-[calc(100%+5.75rem)]" : "top-[calc(100%+4.25rem)]"
+                  )}
+                >
                   {/* Barra de HP do Boss da Fase / Boss Final Morango */}
-                  {hud.boss && (
-                    <div
-                      className={cn(
-                        "w-full max-w-80 rounded-lg border bg-black/85 px-2 py-1.5 text-white shadow-lg backdrop-blur-md",
-                        hud.boss.isFinalBoss ? "border-rose-500/80" : "border-amber-400/70"
-                      )}
-                    >
-                      <div className="mb-1 flex items-center justify-between text-xs font-bold">
-                        <span
-                          className={cn(
-                            "inline-flex items-center gap-1",
-                            hud.boss.isFinalBoss ? "text-rose-300" : "text-amber-300"
-                          )}
-                        >
-                          <Crown className="size-3.5" aria-hidden />
-                          {hud.boss.name}
+                  {bossHud && (() => {
+                    const guardTotal = bossHud.guardTotal ?? GUARD_SPECIALS;
+                    const specials = bossHud.specials;
+                    const vulnMult = specials !== null ? bossVulnerability(specials, guardTotal) : 1;
+                    return (
+                      <div
+                        className={cn(
+                          "w-full max-w-80 rounded-lg border bg-black/88 px-2 py-1.5 text-white shadow-lg [@media(hover:hover)_and_(pointer:fine)]:bg-black/85 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md",
+                          bossHud.enraged || bossHud.isFinalBoss ? "border-rose-500/80" : "border-amber-400/70"
+                        )}
+                      >
+                        <div className="mb-1 flex items-center justify-between gap-1 text-xs font-bold">
+                          <span
+                            className={cn(
+                              "inline-flex min-w-0 items-center gap-1 truncate",
+                              bossHud.isFinalBoss ? "text-rose-300" : "text-amber-300"
+                            )}
+                          >
+                            <Crown className="size-3.5 shrink-0" aria-hidden />
+                            <span className="truncate">{bossHud.name}</span>
+                            {bossHud.enraged && (
+                              <span className="shrink-0 rounded bg-rose-500 px-1 py-0.5 text-[9px] leading-none font-black tracking-wider text-white uppercase">
+                                FÚRIA
+                              </span>
+                            )}
+                          </span>
+                          <span className="shrink-0 tabular-nums text-white/80">
+                            {bossHud.hp}/{bossHud.maxHp}
+                          </span>
+                        </div>
+                        <div className="h-2.5 overflow-hidden rounded-full bg-white/15">
+                          <div
+                            className={cn(
+                              "h-full transition-[width] duration-150",
+                              bossHud.enraged || bossHud.isFinalBoss ? "bg-rose-500" : "bg-amber-400"
+                            )}
+                            style={{
+                              width: `${Math.max(0, Math.min(100, (bossHud.hp / Math.max(1, bossHud.maxHp)) * 100))}%`,
+                            }}
+                          />
+                        </div>
+                        {specials !== null && (
+                          <p className="mt-1 text-center text-[11px] font-bold text-amber-300">
+                            {specials < guardTotal
+                              ? `Guarda · metade do dano · ${specials}/${guardTotal} especiais`
+                              : specials === guardTotal
+                                ? "Guarda quebrada · dano normal"
+                                : `Guarda aberta · dano ×${vulnMult}`}
+                          </p>
+                        )}
+                      </div>
+                    );
+                  })()}
+
+                  {/* Barra compacta de HP do Miniboss (Elite da fase) */}
+                  {!bossHud && minibossHud && (
+                    <div className="w-full max-w-68 rounded-lg border border-orange-400/70 bg-black/85 px-2 py-1 text-white shadow-lg">
+                      <div className="mb-0.5 flex items-center justify-between gap-1 text-[11px] font-bold">
+                        <span className="inline-flex min-w-0 items-center gap-1 truncate text-orange-300">
+                          <Flame className="size-3 shrink-0" aria-hidden />
+                          <span className="truncate">{minibossHud.name}</span>
                         </span>
-                        <span className="tabular-nums text-white/80">
-                          {hud.boss.hp}/{hud.boss.maxHp}
+                        <span className="shrink-0 tabular-nums text-white/80">
+                          {minibossHud.hp}/{minibossHud.maxHp}
                         </span>
                       </div>
-                      <div className="h-2.5 overflow-hidden rounded-full bg-white/15">
+                      <div className="h-1.5 overflow-hidden rounded-full bg-white/15">
                         <div
-                          className={cn(
-                            "h-full transition-[width] duration-150",
-                            hud.boss.isFinalBoss ? "bg-rose-500" : "bg-amber-400"
-                          )}
+                          className="h-full bg-orange-400 transition-[width] duration-150"
                           style={{
-                            width: `${Math.max(0, Math.min(100, (hud.boss.hp / Math.max(1, hud.boss.maxHp)) * 100))}%`,
+                            width: `${Math.max(0, Math.min(100, (minibossHud.hp / Math.max(1, minibossHud.maxHp)) * 100))}%`,
                           }}
                         />
                       </div>
@@ -848,24 +1115,29 @@ export function IlhaDoAvoGame() {
                     <button
                       type="button"
                       onClick={() => engineRef.current?.advanceToNextMap()}
-                      className="pointer-events-auto inline-flex items-center gap-2 rounded-lg border border-sky-400/70 bg-sky-950/90 px-3.5 py-1.5 text-xs font-semibold text-sky-100 shadow-lg backdrop-blur-md transition-colors hover:bg-sky-900"
+                      className="pointer-events-auto inline-flex min-h-9 items-center gap-2 rounded-lg border border-sky-400/70 bg-sky-950/92 px-3.5 py-1.5 text-xs font-semibold text-sky-100 shadow-lg transition-colors hover:bg-sky-900 [@media(any-pointer:coarse)]:min-h-11 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md"
                     >
-                      <Compass className="size-4 text-sky-300" aria-hidden />
-                      Portal aberto pra {hud.portal.targetMapName}! Entra ou aperta E, boi. ({hud.portal.distance} m)
-                      <ArrowRight className="size-3.5" aria-hidden />
+                      <Compass className="size-4 shrink-0 text-sky-300" aria-hidden />
+                      <span>
+                        Portal pra {hud.portal.targetMapName}!
+                        <span className="[@media(any-pointer:coarse)]:hidden"> Entra ou aperta E, boi.</span>
+                        <span className="hidden [@media(any-pointer:coarse)]:inline"> Toque ou entre!</span>
+                        {" "}({hud.portal.distance} m)
+                      </span>
+                      <ArrowRight className="size-3.5 shrink-0" aria-hidden />
                     </button>
                   )}
 
                   {/* Banner breve */}
-                  {hud.banner && !hud.portal && (
+                  {hud.banner && !hud.portal && !(tutorialActive && compactTutorial && hud.elapsedSeconds < 4) && (
                     <div
                       key={hud.banner.id}
                       className={cn(
-                        "rounded-md border px-3 py-1 text-xs font-semibold shadow-lg backdrop-blur-md sm:text-sm",
-                        hud.banner.tone === "boss" && "border-rose-400/70 bg-rose-950/85 text-rose-100",
-                        hud.banner.tone === "pickup" && "border-sky-400/60 bg-sky-950/85 text-sky-100",
-                        hud.banner.tone === "wave" && "border-white/25 bg-black/80 text-white",
-                        hud.banner.tone === "info" && "border-white/20 bg-black/75 text-white"
+                        "rounded-md border px-3 py-1 text-xs font-semibold shadow-lg sm:text-sm [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md",
+                        hud.banner.tone === "boss" && "border-rose-400/70 bg-rose-950/90 text-rose-100",
+                        hud.banner.tone === "pickup" && "border-sky-400/60 bg-sky-950/90 text-sky-100",
+                        hud.banner.tone === "wave" && "border-white/25 bg-black/85 text-white",
+                        hud.banner.tone === "info" && "border-white/20 bg-black/80 text-white"
                       )}
                     >
                       {hud.banner.text}
@@ -876,8 +1148,8 @@ export function IlhaDoAvoGame() {
 
               {/* Direita: Score, Kills, Contagem de Mobs e Ações */}
               <div className="pointer-events-auto flex flex-col items-end gap-1.5">
-                <div className="flex items-center gap-1.5">
-                  <div className="absolute top-10 right-2 flex items-center gap-2.5 rounded-lg border border-white/15 bg-black/65 px-2 @min-[740px]:static py-1.5 text-xs font-semibold text-white backdrop-blur-md">
+                <div className="flex items-center gap-0.5 @min-[400px]:gap-1.5">
+                  <div className="absolute top-12 right-2 flex items-center gap-2 rounded-lg border border-white/15 bg-black/75 px-2 py-1 text-xs font-semibold text-white @min-[740px]:static @min-[740px]:py-1.5 [@media(any-pointer:coarse)]:top-14 [@media(hover:hover)_and_(pointer:fine)]:bg-black/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md">
                     <span className="hidden font-display text-sm font-bold text-white tabular-nums @min-[550px]:block">
                       {hud.trial ? `${hud.trial.damage.toLocaleString("pt-BR")} dano` : hud.score.toLocaleString("pt-BR")}
                     </span>
@@ -885,13 +1157,18 @@ export function IlhaDoAvoGame() {
                       <Skull className="size-3.5 text-rose-400" aria-hidden />
                       {hud.kills}
                     </span>
+                    {(bossHud || tutorialActive) && hud.combo >= 3 && (
+                      <span className="font-display text-xs font-bold text-yellow-300 italic tabular-nums @min-[600px]:hidden">
+                        {hud.combo}×
+                      </span>
+                    )}
                   </div>
 
                   <button
                     type="button"
                     onClick={() => engineRef.current?.toggleMute()}
                     aria-label={hud.muted ? "Ativar som" : "Silenciar som"}
-                    className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-black/65 text-white backdrop-blur-md transition-colors hover:bg-black/85"
+                    className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-black/75 text-white transition-colors hover:bg-black/90 @max-[310px]:absolute @max-[310px]:top-12 @max-[310px]:right-16 [@media(any-pointer:coarse)]:size-11 [@media(hover:hover)_and_(pointer:fine)]:bg-black/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md"
                   >
                     {hud.muted ? <VolumeX className="size-4" /> : <Volume2 className="size-4" />}
                   </button>
@@ -899,17 +1176,17 @@ export function IlhaDoAvoGame() {
                   <button
                     type="button"
                     onClick={() => void toggleFullscreen()}
-                    aria-label={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
-                    className="hidden size-8 items-center justify-center rounded-lg border border-white/15 bg-black/65 text-white backdrop-blur-md transition-colors hover:bg-black/85 @min-[500px]:flex"
+                    aria-label={expanded ? "Sair da tela cheia" : "Tela cheia"}
+                    className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-black/75 text-white transition-colors hover:bg-black/90 [@media(any-pointer:coarse)]:size-11 [@media(hover:hover)_and_(pointer:fine)]:bg-black/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md"
                   >
-                    {isFullscreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+                    {expanded ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
                   </button>
 
                   <button
                     type="button"
                     onClick={() => engineRef.current?.togglePause()}
                     aria-label="Pausar"
-                    className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-black/65 text-white backdrop-blur-md transition-colors hover:bg-black/85"
+                    className="flex size-8 items-center justify-center rounded-lg border border-white/15 bg-black/75 text-white transition-colors hover:bg-black/90 [@media(any-pointer:coarse)]:size-11 [@media(hover:hover)_and_(pointer:fine)]:bg-black/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md"
                   >
                     <Pause className="size-4" />
                   </button>
@@ -918,7 +1195,12 @@ export function IlhaDoAvoGame() {
             </div>
 
             {hud.combo >= 3 && (
-              <div className="pointer-events-none absolute top-26 right-3 text-right font-display font-bold text-yellow-300 italic drop-shadow-[0_2px_1px_#1a1128] @min-[740px]:top-16">
+              <div
+                className={cn(
+                  "pointer-events-none absolute top-24 right-3 text-right font-display font-bold text-yellow-300 italic drop-shadow-[0_2px_1px_#1a1128] @min-[740px]:top-16 [@media(any-pointer:coarse)]:top-26 [@media(any-pointer:coarse)]:@min-[740px]:top-16",
+                  (bossHud || tutorialActive) && "hidden @min-[600px]:block"
+                )}
+              >
                 <div className="text-base leading-none @min-[500px]:text-2xl">{hud.combo}×</div>
                 <div className="text-[10px] tracking-widest uppercase">Combo</div>
                 <div className="mt-0.5 h-1 overflow-hidden rounded bg-slate-900/60">
@@ -928,8 +1210,8 @@ export function IlhaDoAvoGame() {
             )}
 
             {intro && hud.phase === "playing" && intro.mapId === hud.mapId && (
-              <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center bg-slate-950/60 p-3">
-                <section role="dialog" aria-label={intro.title} className="max-h-full w-full max-w-lg overflow-y-auto rounded-2xl border border-amber-200/40 bg-[#13172bf7] p-4 text-white shadow-2xl sm:p-6">
+              <div className="pointer-events-auto absolute inset-0 z-30 flex items-center justify-center overscroll-contain bg-slate-950/60 p-3">
+                <section role="dialog" aria-label={intro.title} className="max-h-full w-full max-w-lg overflow-y-auto overscroll-contain rounded-2xl border border-amber-200/40 bg-[#13172bf7] p-4 text-white shadow-2xl sm:p-6">
                   <p className="text-[11px] font-bold tracking-[.12em] text-amber-300 uppercase">{intro.kicker}</p>
                   <h3 className="mt-1 font-display text-2xl font-bold">{intro.title}</h3>
                   {intro.mapId === MAP_IDS[0] && (
@@ -938,7 +1220,7 @@ export function IlhaDoAvoGame() {
                   <p className="mt-2 text-sm leading-relaxed text-slate-200">{intro.body}</p>
                   <p className="mt-3 border-t border-white/15 pt-3 text-sm font-semibold text-emerald-200">{intro.objective}</p>
                   <button type="button" onClick={() => setIntro(null)}
-                    className="mt-4 rounded-lg bg-amber-400 px-5 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300">
+                    className="mt-4 min-h-11 rounded-lg bg-amber-400 px-5 py-2 text-sm font-bold text-slate-950 hover:bg-amber-300">
                     Pular introdução
                   </button>
                 </section>
@@ -946,20 +1228,19 @@ export function IlhaDoAvoGame() {
             )}
 
             {hud.speech && !intro && hud.phase === "playing" && (
-              <div role="status" className="pointer-events-none absolute inset-x-3 bottom-[20%] z-10 mx-auto w-fit max-w-[82%] rounded-xl border border-white/20 bg-[#101426eb] px-4 py-2 text-center text-xs text-white shadow-lg sm:bottom-16 sm:max-w-md sm:text-sm">
-                <strong className={hud.speech.speaker === "Ovelhera" ? "text-amber-300" : "text-rose-300"}>{hud.speech.speaker}</strong>
-                <span className="ml-2">{hud.speech.line}</span>
-              </div>
+              <GameSpeech speech={hud.speech} width={stageWidth} height={stageHeight}
+                busyTop={Boolean(tutorialActive || bossHud || minibossHud || hud.banner)}
+                reduced={accessibility.reduceShake} />
             )}
 
             {hud.objective && (
-              <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[60%] items-center gap-2 rounded-lg border border-emerald-300/60 bg-[#191930de] px-2.5 py-1.5 text-xs font-semibold text-emerald-100 shadow-md [@media(pointer:fine)]:sm:right-auto [@media(pointer:fine)]:sm:left-3">
+              <div className="pointer-events-none absolute right-2.5 bottom-32 flex max-w-[58%] items-center gap-2 rounded-lg border border-emerald-300/60 bg-[#191930e8] px-2.5 py-1.5 text-xs font-semibold text-emerald-100 shadow-md sm:right-auto sm:bottom-3 sm:left-3 [@media(any-pointer:coarse)]:right-2.5 [@media(any-pointer:coarse)]:bottom-32 [@media(any-pointer:coarse)]:left-auto [@media(any-pointer:coarse)]:sm:right-3 [@media(any-pointer:coarse)]:sm:bottom-36">
                 <ShieldAlert className="size-4 shrink-0 text-emerald-300" />
                 <span className="min-w-0">
                   <span className="block truncate">
                     Segure {hud.objective.label} · {hud.objective.secondsLeft}s
                   </span>
-                  <span className="mt-1 block h-1 w-28 rounded-full bg-white/15">
+                  <span className="mt-1 block h-1 w-24 rounded-full bg-white/15 sm:w-28">
                     <span
                       className="block h-full rounded-full bg-emerald-400"
                       style={{ width: `${Math.round(hud.objective.progress * 100)}%` }}
@@ -981,7 +1262,7 @@ export function IlhaDoAvoGame() {
             )}
 
             {hud.treasure && !hud.objective && !hud.portal && !hud.boss && (
-              <div className="pointer-events-none absolute right-3 bottom-3 flex max-w-[52%] items-center gap-2 rounded-lg border border-amber-200/50 bg-[#191930de] px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md [@media(pointer:fine)]:sm:right-auto [@media(pointer:fine)]:sm:left-3">
+              <div className="pointer-events-none absolute right-2.5 bottom-32 flex max-w-[54%] items-center gap-2 rounded-lg border border-amber-200/50 bg-[#191930e8] px-2.5 py-1.5 text-xs font-semibold text-amber-100 shadow-md sm:right-auto sm:bottom-3 sm:left-3 [@media(any-pointer:coarse)]:right-2.5 [@media(any-pointer:coarse)]:bottom-32 [@media(any-pointer:coarse)]:left-auto [@media(any-pointer:coarse)]:sm:right-3 [@media(any-pointer:coarse)]:sm:bottom-36">
                 <Gem className="size-4 shrink-0 text-amber-300" />
                 <span className="truncate">
                   <span className="hidden sm:inline">{hud.treasure.label} · </span>Baú a{" "}
@@ -994,10 +1275,13 @@ export function IlhaDoAvoGame() {
               </div>
             )}
 
-            {/* Minimapa Radar no canto inferior direito */}
+            {/* Minimapa Radar no canto inferior direito (compacto em <640px, completo em >=640px) */}
             {hud.phase === "playing" && (
-              <div className="pointer-events-none absolute right-3 bottom-3 z-20 hidden flex-col items-end gap-1 sm:flex [@media(pointer:coarse)]:bottom-16">
-                <div className="relative size-28 overflow-hidden rounded-full border border-white/25 bg-black/65 shadow-lg backdrop-blur-md">
+              <div
+                style={expanded ? { bottom: "calc(0.75rem + env(safe-area-inset-bottom))" } : undefined}
+                className="pointer-events-none absolute right-2.5 bottom-3 z-20 flex flex-col items-end gap-1 sm:right-3"
+              >
+                <div className="relative size-20 overflow-hidden rounded-full border border-white/25 bg-black/75 shadow-lg sm:size-28 [@media(hover:hover)_and_(pointer:fine)]:bg-black/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-md">
                   {/* Cruz guia */}
                   <div className="absolute inset-x-0 top-1/2 h-px bg-white/10" />
                   <div className="absolute inset-y-0 left-1/2 w-px bg-white/10" />
@@ -1033,24 +1317,46 @@ export function IlhaDoAvoGame() {
                     className="absolute size-2.5 rounded-full bg-yellow-300 ring-2 ring-white"
                   />
                 </div>
-                <span className="rounded bg-black/60 px-1.5 py-0.5 text-[10px] font-medium text-white/75 tabular-nums">
-                  Onda {hud.wave} · {hud.enemyCount} inimigos
+                <span className="rounded bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-white/80 tabular-nums">
+                  Onda {hud.wave} · {hud.enemyCount}
+                  <span className="hidden sm:inline"> inimigos</span>
                 </span>
               </div>
             )}
 
-            {/* Controles Touch (Mobile) */}
+            {/* Controles Touch Flutuantes (Mobile) */}
             {hud.phase === "playing" && (
-              <div className="absolute bottom-5 left-5 z-20">
-                <VirtualJoystick onMove={handleJoystickMove} />
+              <div
+                style={
+                  expanded
+                    ? {
+                        bottom: "env(safe-area-inset-bottom)",
+                        left: "env(safe-area-inset-left)",
+                      }
+                    : undefined
+                }
+                className="absolute bottom-0 left-0 z-20"
+              >
+                <VirtualJoystick onMove={handleJoystickMove} disabled={Boolean(intro)} />
               </div>
             )}
           </>
         )}
 
+        {/* Preserva o passo do tutorial durante a pausa e a escolha de cartas. */}
+        {hud && tutorialActive && !intro && (
+          <TutorialOverlay hud={hud} compact={compactTutorial} moved={tutorialMoved} onDone={() => setTutorialActive(false)} />
+        )}
+
         {/* Seleção de fase, com a própria cena do jogo ao fundo. */}
         {audioOpen && hud && (
-          <AudioSettings hud={hud} engine={engineRef} onBack={() => setAudioOpen(false)} />
+          <AudioSettings
+            hud={hud}
+            engine={engineRef}
+            accessibility={accessibility}
+            onChangeAccessibility={handleAccessibilityChange}
+            onBack={() => setAudioOpen(false)}
+          />
         )}
 
         {preview && (
@@ -1060,6 +1366,7 @@ export function IlhaDoAvoGame() {
               hero={preview}
               talent={talent}
               startWeapon={startWeapon}
+              mutators={preferredMutators}
               career={career}
               signedIn={!!isSignedIn}
               onTrial={weapon => tryHero(preview, weapon)}
@@ -1069,6 +1376,7 @@ export function IlhaDoAvoGame() {
                 setPreferredHero(choice.hero);
                 setPreferredTalent(choice.talent);
                 setPreferredStart(choice.startWeapon);
+                setPreferredMutators(choice.mutators);
                 savePreferences(choice);
                 closeSetup();
               }}
@@ -1078,7 +1386,7 @@ export function IlhaDoAvoGame() {
         )}
 
         {!preview && !audioOpen && (!hud || hud.phase === "title") && (
-          <div inert={Boolean(savedRun && confirmSave)} className="absolute inset-0 z-30 flex flex-col justify-between overflow-y-auto bg-[linear-gradient(0deg,#0c1020_0%,#0c1020f7_56%,transparent_73%)] p-4 text-white @min-[690px]:bg-[linear-gradient(0deg,#0c1020f7,transparent_29%),linear-gradient(90deg,#0b101ff5,#101429b8_30%,transparent_63%)] @min-[690px]:p-[3.5cqw]">
+          <div inert={Boolean(savedRun && confirmSave)} className="absolute inset-0 z-30 flex flex-col justify-between overflow-y-auto overscroll-contain bg-[linear-gradient(0deg,#0c1020_0%,#0c1020f7_56%,transparent_73%)] p-4 text-white @min-[690px]:bg-[linear-gradient(0deg,#0c1020f7,transparent_29%),linear-gradient(90deg,#0b101ff5,#101429b8_30%,transparent_63%)] @min-[690px]:p-[3.5cqw]">
             <div className="flex items-center justify-end gap-2">
               {localBest > 0 && (
                 <span className="mr-auto inline-flex items-center gap-2 rounded-lg bg-slate-950/75 px-3 py-2 text-xs font-bold tabular-nums">
@@ -1089,10 +1397,10 @@ export function IlhaDoAvoGame() {
               <button
                 type="button"
                 disabled={!hud}
-                aria-label="Ajustes de áudio"
-                title="Ajustes de áudio"
+                aria-label="Ajustes de áudio e acessibilidade"
+                title="Ajustes de áudio e acessibilidade"
                 onClick={() => setAudioOpen(true)}
-                className="absolute top-[4.25rem] right-4 grid size-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950 @min-[480px]:static"
+                className="absolute top-[4.25rem] right-4 grid size-10 shrink-0 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950 @min-[480px]:static [@media(any-pointer:coarse)]:size-11"
               >
                 <Settings2 size={18} />
               </button>
@@ -1104,18 +1412,18 @@ export function IlhaDoAvoGame() {
                   if (promptAudio) engineRef.current?.enableTitleAudio();
                   else engineRef.current?.toggleMute();
                 }}
-                className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/65 px-2 text-xs font-bold hover:bg-slate-950"
+                className="flex h-10 min-w-10 items-center justify-center gap-1.5 rounded-xl border border-white/30 bg-slate-950/65 px-2 text-xs font-bold hover:bg-slate-950 [@media(any-pointer:coarse)]:h-11 [@media(any-pointer:coarse)]:min-w-11"
               >
                 {hud?.muted || promptAudio ? <VolumeX size={18} /> : <Volume2 size={18} />}
                 {promptAudio && <span className="hidden @min-[530px]:inline">Ativar música</span>}
               </button>
               <button
                 type="button"
-                aria-label={isFullscreen ? "Sair da tela cheia" : "Tela cheia"}
+                aria-label={expanded ? "Sair da tela cheia" : "Tela cheia"}
                 onClick={() => void toggleFullscreen()}
-                className="grid size-10 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950"
+                className="grid size-10 place-items-center rounded-xl border border-white/30 bg-slate-950/65 hover:bg-slate-950 [@media(any-pointer:coarse)]:size-11"
               >
-                {isFullscreen ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
+                {expanded ? <Minimize2 size={17} /> : <Maximize2 size={17} />}
               </button>
             </div>
 
@@ -1136,18 +1444,23 @@ export function IlhaDoAvoGame() {
               {savedRun && (
                 <div className="mx-auto mt-4 max-w-sm rounded-xl border border-emerald-300/50 bg-slate-950/80 p-3 text-left @min-[690px]:mx-0 @min-[690px]:mt-6">
                   <p className="text-[11px] font-bold tracking-[.12em] text-emerald-300 uppercase">
-                    Partida em andamento · {HEROES[restoreHero(savedRun.abandonSummary.stats?.hero)].name}
+                    Partida em andamento · {HEROES[restoreHero(savedRun.abandonSummary?.stats?.hero)].name}
                   </p>
                   <p className="mt-1 text-sm font-semibold tabular-nums">
                     {MAP_DEFINITIONS[savedRun.mapId].name} · {formatClock(Math.floor(savedRun.elapsedSeconds))} · Nv.
-                    {savedRun.player.level} · {savedRun.abandonSummary.score.toLocaleString("pt-BR")} pts
+                    {savedRun.player.level} · {(savedRun.abandonSummary?.score ?? savedRun.score).toLocaleString("pt-BR")} pts
                   </p>
+                  {savedChallengeExpired && (
+                    <p className="mt-1.5 rounded-md border border-amber-400/50 bg-amber-500/15 px-2 py-1 text-[11px] font-semibold text-amber-200">
+                      Desafio semanal encerrado ({savedRun.challengeWeek}): você ainda pode concluir, mas não entra no ranking desta semana.
+                    </p>
+                  )}
                   <div className="mt-2.5 flex gap-2">
                     <Button
                       size="sm"
                       onClick={handleResume}
                       disabled={!hud || !saveProfile || syncing}
-                      className="flex-1 bg-emerald-400 font-bold text-slate-950 hover:bg-emerald-300"
+                      className="flex-1 bg-emerald-400 font-bold text-slate-950 hover:bg-emerald-300 [@media(any-pointer:coarse)]:min-h-11"
                     >
                       <Play className="size-3.5 fill-current" aria-hidden />
                       Continuar
@@ -1157,7 +1470,7 @@ export function IlhaDoAvoGame() {
                       variant="outline"
                       disabled={syncing}
                       onClick={() => setConfirmSave("discard")}
-                      className="border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                      className="border-white/25 bg-white/5 text-white hover:bg-white/10 hover:text-white [@media(any-pointer:coarse)]:min-h-11"
                     >
                       Descartar
                     </Button>
@@ -1168,23 +1481,26 @@ export function IlhaDoAvoGame() {
                 <Button
                   size="lg"
                   onClick={() => savedRun ? setConfirmSave("free") : handleStart(activeMapDef.id)}
-                  disabled={!hud || !saveProfile || syncing}
+                  disabled={!hud || !saveProfile || syncing || loadingCareer}
                   aria-label={savedRun ? `Nova partida em ${activeMapDef.name}` : `Jogar em ${activeMapDef.name}`}
                   className="h-11 rounded-xl border-t border-amber-100 bg-amber-400 px-4 font-display text-base font-bold text-slate-950 shadow-[0_4px_0_#ae570d,0_8px_18px_#0003] hover:bg-amber-300 active:translate-y-0.5 @min-[690px]:px-8 @min-[920px]:h-13"
                 >
                   <Play className="size-4 fill-current" aria-hidden />
-                  {!hud || !saveProfile ? "Carregando…" : syncing ? "Sincronizando…" : savedRun ? "Nova partida" : "Jogar"}
+                  {!hud || !saveProfile || loadingCareer ? "Carregando…" : syncing ? "Sincronizando…" : savedRun ? "Nova partida" : "Jogar"}
                 </Button>
                 <button type="button" ref={setupButton} aria-label="Preparar partida"
                   onClick={() => {
                     setPreview(hero);
-                    if (!document.fullscreenElement) stageRef.current?.scrollIntoView({ block: "center" });
+                    if (!document.fullscreenElement && !pseudoFullscreen) stageRef.current?.scrollIntoView({ block: "center" });
                   }}
                   disabled={!hud || !saveProfile || loadingCareer}
                   className="inline-flex h-11 items-center gap-2 rounded-xl border border-white/35 bg-slate-950/70 px-3 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-50 @min-[920px]:h-13 @min-[920px]:text-sm">
                   <Shirt className="size-4 text-amber-300" />
                   <span className="text-left">Preparar<span className="hidden @min-[480px]:inline"> partida</span>
-                    <span className="block text-[10px] text-white/80">{HEROES[hero].name}</span>
+                    <span className="block text-[10px] text-white/80">
+                      {HEROES[hero].name}
+                      {preferredMutators.length > 0 && ` · ${preferredMutators.length} mut. (+${mutatorSushiBonusPct(preferredMutators)}%)`}
+                    </span>
                   </span>
                 </button>
               </div>
@@ -1199,7 +1515,7 @@ export function IlhaDoAvoGame() {
                       title={d.description}
                       onClick={() => setDifficulty(d.id)}
                       className={cn(
-                        "rounded-md px-1.5 py-1.5 text-[11px] font-bold transition-colors @min-[450px]:px-2.5",
+                        "rounded-md px-1.5 py-1.5 text-[11px] font-bold transition-colors @min-[450px]:px-2.5 [@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:px-2.5",
                         difficulty === d.id ? "bg-amber-300 text-slate-950" : "text-white/80 hover:text-white"
                       )}
                     >
@@ -1212,7 +1528,7 @@ export function IlhaDoAvoGame() {
                   disabled={!hud || !saveProfile || syncing}
                   onClick={() => savedRun ? setConfirmSave("weekly") : handleStart(undefined, "weekly")}
                   title="Mesma sequência de sorteios para todos, na dificuldade normal, com ranking próprio"
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-slate-950/75 px-1.5 text-[11px] font-bold text-emerald-200 @min-[450px]:px-2.5 hover:bg-slate-800"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-emerald-300/60 bg-slate-950/75 px-1.5 text-[11px] font-bold text-emerald-200 hover:bg-slate-800 @min-[450px]:px-2.5 [@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:px-3"
                 >
                   <Swords className="size-3.5" aria-hidden />
                   Desafio semanal
@@ -1223,15 +1539,25 @@ export function IlhaDoAvoGame() {
                 <button type="button" disabled={!hud || !saveProfile || syncing}
                   title={hud ? bossRushRules().label : undefined}
                   onClick={() => handleStart(undefined, "rush")}
-                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-violet-300/50 bg-slate-950/75 px-2.5 text-[11px] font-bold text-violet-200 hover:bg-slate-800">
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-violet-300/50 bg-slate-950/75 px-2.5 text-[11px] font-bold text-violet-200 hover:bg-slate-800 [@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:px-3">
                   <Flame className="size-3.5" aria-hidden />
                   Maratona de chefes
+                </button>
+                <button
+                  type="button"
+                  disabled={!hud || !saveProfile || syncing || loadingCareer}
+                  onClick={() => savedRun ? setConfirmSave("tutorial") : handleStart(MAP_IDS[0], "tutorial")}
+                  title="Começa na Fase 1 (Normal) com guia interativo de 5 passos"
+                  className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-amber-300/50 bg-slate-950/75 px-2.5 text-[11px] font-bold text-amber-200 hover:bg-slate-800 [@media(any-pointer:coarse)]:min-h-11 [@media(any-pointer:coarse)]:px-3"
+                >
+                  <GraduationCap className="size-3.5" aria-hidden />
+                  Tutorial
                 </button>
                 <span className="text-[11px] text-white/80">Treino diário · 5 chefes · sem save ou ranking</span>
               </div>
               <p className="mt-3 text-[11px] font-medium text-white/80 @min-[920px]:text-xs">
-                <span className="[@media(pointer:coarse)]:hidden">WASD ou setas para mover</span>
-                <span className="hidden [@media(pointer:coarse)]:inline">Arraste o controle para mover</span>
+                <span className="[@media(any-pointer:coarse)]:hidden">WASD ou setas para mover</span>
+                <span className="hidden [@media(any-pointer:coarse)]:inline">Arraste o controle para mover</span>
                 {" · "}Ataque automático
               </p>
             </div>
@@ -1281,10 +1607,17 @@ export function IlhaDoAvoGame() {
                 <Button autoFocus variant="ghost" onClick={() => setConfirmSave(null)}>Cancelar</Button>
                 <Button variant="destructive" onClick={() => {
                   if (confirmSave === "discard") discardSavedRun();
+                  else if (confirmSave === "tutorial") handleStart(MAP_IDS[0], "tutorial");
                   else handleStart(activeMapDef.id, confirmSave);
                   setConfirmSave(null);
                 }}>
-                  {confirmSave === "discard" ? "Descartar" : confirmSave === "weekly" ? "Encerrar e jogar desafio" : "Encerrar e começar"}
+                  {confirmSave === "discard"
+                    ? "Descartar"
+                    : confirmSave === "weekly"
+                      ? "Encerrar e jogar desafio"
+                      : confirmSave === "tutorial"
+                        ? "Encerrar e abrir tutorial"
+                        : "Encerrar e começar"}
                 </Button>
               </div>
             </section>
@@ -1302,7 +1635,7 @@ export function IlhaDoAvoGame() {
 
         {/* Overlay: Pause */}
         {!audioOpen && hud && hud.phase === "paused" && (
-          <div className="absolute inset-0 z-30 flex overflow-y-auto bg-slate-950/65 p-3 backdrop-blur-sm">
+          <div className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain bg-slate-950/75 p-3 [@media(hover:hover)_and_(pointer:fine)]:bg-slate-950/65 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-sm">
             <div className="m-auto w-full max-w-sm space-y-3 rounded-2xl border-2 border-amber-200/60 bg-[#191930] p-4 text-white shadow-2xl">
               <div className="space-y-1 text-center">
                 <h3 className="font-display text-2xl font-bold">Jogo pausado</h3>
@@ -1314,6 +1647,47 @@ export function IlhaDoAvoGame() {
                   <span>Tempo {formatClock(hud.elapsedSeconds)}</span>
                   <span>Onda {hud.wave}</span>
                 </p>
+                {(hud.reviveReady || (hud.activeSynergies && hud.activeSynergies.length > 0) || (hud.activeSkillCount ?? 0) > 0 || (hud.mutators && hud.mutators.length > 0)) && (
+                  <div className="flex flex-wrap items-center justify-center gap-1.5 pt-1">
+                    {(hud.activeSkillCount ?? 0) > 0 && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/35 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                        <Sparkles className="size-3" aria-hidden /> Árvore: {hud.activeSkillCount}
+                      </span>
+                    )}
+                    {hud.reviveReady && (
+                      <span className="inline-flex items-center gap-1 rounded-full border border-emerald-400/50 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-semibold text-emerald-200">
+                        <Shield className="size-3" aria-hidden /> Segunda chance pronta
+                      </span>
+                    )}
+                    {sanitizeMutators(hud.mutators).map((modId) => {
+                      const mod = MUTATOR_BY_ID[modId];
+                      return (
+                        <span
+                          key={mod.id}
+                          title={mod.detail}
+                          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold"
+                          style={{ color: mod.color, borderColor: `${mod.color}66` }}
+                        >
+                          🔥 {mod.name}
+                        </span>
+                      );
+                    })}
+                    {hud.activeSynergies?.map((synId) => {
+                      const syn = SYNERGIES.find((s) => s.id === synId);
+                      if (!syn) return null;
+                      return (
+                        <span
+                          key={syn.id}
+                          title={syn.detail}
+                          className="inline-flex items-center gap-1 rounded-full border border-white/15 bg-white/5 px-2 py-0.5 text-[10px] font-semibold"
+                          style={{ color: syn.color }}
+                        >
+                          ✦ {syn.name}
+                        </span>
+                      );
+                    })}
+                  </div>
+                )}
               </div>
 
               <div className="flex gap-1 rounded-lg bg-black/25 p-1">
@@ -1465,7 +1839,7 @@ export function IlhaDoAvoGame() {
         )}
 
         {hud?.phase === "gameover" && hud.trial?.outcome && (
-          <div className="absolute inset-0 z-30 flex overflow-y-auto bg-slate-950/70 p-3 backdrop-blur-sm">
+          <div className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain bg-slate-950/75 p-3 [@media(hover:hover)_and_(pointer:fine)]:bg-slate-950/70 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-sm">
             <section aria-label="Resultado do teste" className="m-auto w-full max-w-sm space-y-4 rounded-2xl border border-amber-200/50 bg-[#101629] p-4 text-center text-white shadow-2xl">
               <div className="flex items-center justify-center gap-2 text-sm font-bold text-amber-200">
                 <SkillArt id={hud.startWeapon} className="size-8" />
@@ -1504,53 +1878,84 @@ export function IlhaDoAvoGame() {
         )}
 
         {/* Overlay: Vitória Final */}
-        {hud && hud.phase === "victory" && hud.summary && (
-          <div className="absolute inset-0 z-30 flex items-center justify-center bg-black/80 p-4 backdrop-blur-sm">
-            <div className="max-h-full w-full max-w-md space-y-4 overflow-y-auto rounded-xl border border-emerald-400/40 bg-zinc-950/95 p-6 text-white shadow-2xl">
-              <div className="space-y-1 text-center">
-                <Trophy className="mx-auto size-9 text-yellow-400" aria-hidden />
-                <p className="text-xs font-medium text-emerald-400">Campanha concluída em São Luís</p>
-                <h3 className="font-display text-3xl font-bold">Morango derrotada</h3>
-                <p className="py-1 text-sm text-rose-200">Morango — “{STAGE_STORY.sao_luis.bossDefeat}”</p>
-                <p className="text-sm text-slate-200">{RUN_STORY.victory}</p>
-                <p className="py-1 text-xs font-semibold text-emerald-300">{RUN_STORY.endless}</p>
-                <p className="text-sm text-zinc-300">
-                  Pontuação atual:{" "}
-                  <strong className="text-white tabular-nums">
-                    {hud.summary.score.toLocaleString("pt-BR")} pts
-                  </strong>
-                </p>
-              </div>
+        {hud && hud.phase === "victory" && hud.summary && (() => {
+          const canContinueEndless =
+            !hud.bossRush &&
+            !hud.trial &&
+            !hud.challengeWeek &&
+            hud.summary.startMapId === MAP_IDS[0];
+          return (
+            <div className="absolute inset-0 z-30 flex items-center justify-center overscroll-contain bg-black/85 p-4 [@media(hover:hover)_and_(pointer:fine)]:bg-black/80 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-sm">
+              <div className="max-h-full w-full max-w-md space-y-4 overflow-y-auto overscroll-contain rounded-xl border border-emerald-400/40 bg-zinc-950/95 p-6 text-white shadow-2xl">
+                <div className="space-y-1 text-center">
+                  <Trophy className="mx-auto size-9 text-yellow-400" aria-hidden />
+                  <p className="text-xs font-medium text-emerald-400">Campanha concluída em São Luís</p>
+                  <h3 className="font-display text-3xl font-bold">Morango derrotada</h3>
+                  <p className="py-1 text-sm text-rose-200">Morango — “{STAGE_STORY.sao_luis.bossDefeat}”</p>
+                  <p className="text-sm text-slate-200">{RUN_STORY.victory}</p>
+                  {canContinueEndless && (
+                    <p className="py-1 text-xs font-semibold text-emerald-300">{RUN_STORY.endless}</p>
+                  )}
+                  <p className="text-sm text-zinc-300">
+                    Pontuação atual:{" "}
+                    <strong className="text-white tabular-nums">
+                      {hud.summary.score.toLocaleString("pt-BR")} pts
+                    </strong>
+                  </p>
+                  {sanitizeMutators(hud.summary.stats.mutators).length > 0 && (
+                    <div className="flex flex-wrap justify-center gap-1.5 pt-1">
+                      {sanitizeMutators(hud.summary.stats.mutators).map((modId) => {
+                        const mod = MUTATOR_BY_ID[modId];
+                        return (
+                          <span
+                            key={mod.id}
+                            className="inline-flex items-center gap-1 rounded-full border bg-white/5 px-2 py-0.5 text-[11px] font-semibold"
+                            style={{ color: mod.color, borderColor: `${mod.color}66` }}
+                          >
+                            🔥 {mod.name} (+{mod.sushiBonusPct}%)
+                          </span>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
 
-              <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-xs">
-                {isSignedIn
-                  ? saveState === "saved" || saveState === "error"
-                    ? saveMessage
-                    : "Registrando vitória no ranking global..."
-                  : "Entre na conta para registrar sua vitória no ranking global."}
-              </div>
+                <div className="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-center text-xs">
+                  {isSignedIn
+                    ? saveState === "saved" || saveState === "error"
+                      ? saveMessage
+                      : "Registrando vitória no ranking global..."
+                    : "Entre na conta para registrar sua vitória no ranking global."}
+                </div>
 
-              <div className="flex flex-col gap-2.5">
-                <Button size="lg" onClick={() => engineRef.current?.continueEndlessAfterVictory()}>
-                  <Flame className="mr-2 size-4" aria-hidden />
-                  Continuar no modo infinito
-                </Button>
-                <Button
-                  size="lg"
-                  variant="outline"
-                  onClick={() => engineRef.current?.finishRunFromVictory()}
-                  className="border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
-                >
-                  Encerrar e ver resumo final
-                </Button>
+                <div className="flex flex-col gap-2.5">
+                  {canContinueEndless && (
+                    <Button size="lg" onClick={() => engineRef.current?.continueEndlessAfterVictory()}>
+                      <Flame className="mr-2 size-4" aria-hidden />
+                      Continuar no modo infinito
+                    </Button>
+                  )}
+                  <Button
+                    size="lg"
+                    variant={canContinueEndless ? "outline" : "default"}
+                    onClick={() => engineRef.current?.finishRunFromVictory()}
+                    className={
+                      canContinueEndless
+                        ? "border-white/15 bg-white/5 text-white hover:bg-white/10 hover:text-white"
+                        : undefined
+                    }
+                  >
+                    Encerrar e ver resumo final
+                  </Button>
+                </div>
               </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Overlay: Game Over */}
         {hud && hud.phase === "gameover" && hud.summary && (
-          <div className="absolute inset-0 z-30 flex overflow-y-auto bg-black/80 p-4 backdrop-blur-sm">
+          <div className="absolute inset-0 z-30 flex overflow-y-auto overscroll-contain bg-black/85 p-4 [@media(hover:hover)_and_(pointer:fine)]:bg-black/80 [@media(hover:hover)_and_(pointer:fine)]:backdrop-blur-sm">
             <div className="m-auto w-full max-w-md space-y-4 rounded-xl border border-white/15 bg-zinc-950/95 p-6 text-white shadow-2xl">
               <div className="space-y-1 text-center">
                 <p

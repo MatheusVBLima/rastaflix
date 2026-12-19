@@ -1,4 +1,6 @@
-import { MAP_IDS, RULES_VERSION, SAVE_VERSION, type SavedRun } from "./types";
+import { isMutatorId } from "./mutators";
+import { isSkillNodeId } from "./skillTree";
+import { DIFFICULTY_IDS, MAP_IDS, RULES_VERSION, SAVE_VERSION, type SavedRun } from "./types";
 
 /**
  * Salvamento local da partida em andamento, um por perfil. O visitante tem um
@@ -36,15 +38,61 @@ export function newerSave(local: SavedRun | null, cloud: SavedRun | null): Saved
 
 export function isPlayableSave(value: unknown): value is SavedRun {
   const save = value as SavedRun | null;
-  if (!save || save.version !== SAVE_VERSION || save.rulesVersion !== RULES_VERSION ||
-      typeof save.runId !== "string" || !MAP_IDS.includes(save.mapId) || !MAP_IDS.includes(save.startMapId) ||
-      !["paused", "levelup", "victory"].includes(save.phase) || !Number.isFinite(save.elapsedSeconds) ||
-      !Number.isFinite(save.player?.hp) || !save.abandonSummary ||
-      ![save.enemies, save.pickups, save.upgradeChoices, save.weapons, save.passives,
-        save.evolutions, save.weaponCooldowns].every(Array.isArray)) return false;
+  if (
+    !save ||
+    typeof save !== "object" ||
+    save.version !== SAVE_VERSION ||
+    save.rulesVersion !== RULES_VERSION ||
+    typeof save.runId !== "string" ||
+    save.runId.length === 0 ||
+    !MAP_IDS.includes(save.mapId) ||
+    !MAP_IDS.includes(save.startMapId) ||
+    !["paused", "levelup", "victory"].includes(save.phase) ||
+    !Number.isFinite(save.elapsedSeconds) ||
+    save.elapsedSeconds < 0 ||
+    (save.difficulty !== undefined && !DIFFICULTY_IDS.includes(save.difficulty)) ||
+    (save.skills !== undefined && (!Array.isArray(save.skills) || !save.skills.every(isSkillNodeId))) ||
+    (save.mutators !== undefined && (!Array.isArray(save.mutators) || !save.mutators.every(isMutatorId))) ||
+    !save.player ||
+    typeof save.player !== "object" ||
+    !Number.isFinite(save.player.hp) ||
+    !Number.isFinite(save.player.maxHp) ||
+    save.player.maxHp <= 0 ||
+    !Number.isFinite(save.player.xpToNext) ||
+    save.player.xpToNext <= 0 ||
+    !Number.isFinite(save.player.level) ||
+    save.player.level < 1 ||
+    !save.abandonSummary ||
+    typeof save.abandonSummary !== "object" ||
+    !Number.isFinite(save.abandonSummary.score) ||
+    ![
+      save.enemies,
+      save.pickups,
+      save.upgradeChoices,
+      save.weapons,
+      save.passives,
+      save.evolutions,
+      save.weaponCooldowns,
+    ].every(Array.isArray) ||
+    (save.phase === "levelup" && save.upgradeChoices.length === 0) ||
+    !save.enemies.every(
+      (e) =>
+        Boolean(e) &&
+        typeof e === "object" &&
+        Number.isFinite(e.hp) &&
+        Number.isFinite(e.maxHp) &&
+        Number.isFinite(e.x) &&
+        Number.isFinite(e.z)
+    )
+  ) {
+    return false;
+  }
   const c = save.combat;
-  return !c || ([c.shots, c.bolts, c.clouds, c.meteors, c.dangers, c.said].every(Array.isArray)
-    && c.shots.every((p) => Array.isArray(p?.hitIds) && (!p.volley || Array.isArray(p.volley.targets))));
+  return (
+    !c ||
+    ([c.shots, c.bolts, c.clouds, c.meteors, c.dangers, c.said].every(Array.isArray) &&
+      c.shots.every((p) => Array.isArray(p?.hitIds) && (!p.volley || Array.isArray(p.volley.targets))))
+  );
 }
 
 export function loadSavedRun(profile: string): SavedRun | null {

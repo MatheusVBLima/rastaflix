@@ -6,7 +6,12 @@ import type { EnemyArchetypeDefinition } from "./types";
 export function buildEnemyBody(def: EnemyArchetypeDefinition, lib: SharedAssetLibrary) {
   const p = new PaintedMesh();
   const part = p.part.bind(p);
-  const { sphereLow: ball, boxUnit: box, cylinderUnit: tube, coneUnit: cone, dodecahedron: gem } = lib;
+  const { sphereLow: ball, boxUnit: box, cylinderUnit: tube, coneUnit: cone, dodecahedron: gem, octahedron: oct } = lib;
+  // Chefes mantêm toda a malha detalhada; horda comum (até 220 instâncias) troca esferas
+  // minúsculas de rosto/extremidades por poliedros leves preservando exatamente a silhueta.
+  const round = def.isBoss ? ball : gem;
+  const tiny = def.isBoss ? ball : oct;
+  const headGeo = def.isBoss ? lib.curl : ball;
   const ink = 0x191522, white = 0xfff9e9, gold = 0xffbd22, navy = 0x1d2c46;
   const id = def.id;
   const sides = [-1, 1];
@@ -44,19 +49,19 @@ export function buildEnemyBody(def: EnemyArchetypeDefinition, lib: SharedAssetLi
   const keys = id === "tecladista";
   const beard = () => {
     for (const s of sides) {
-      part(ball, ink, s * 0.074, 1.593, 0.458, 0.19, 0.068, 0.07, 0, 0, -s * 0.3);
+      part(tiny, ink, s * 0.074, 1.593, 0.458, 0.19, 0.068, 0.07, 0, 0, -s * 0.3);
     }
-    part(ball, ink, 0, 1.388, 0.295, 0.32, 0.135, 0.19);
+    part(round, ink, 0, 1.388, 0.295, 0.32, 0.135, 0.19);
   };
   const watch = (x: number) => {
     part(tube, gold, x, 0.8, 0.134, 0.287, 0.099, 0.28);
-    part(ball, white, x, 0.805, 0.275, 0.12, 0.12, 0.052);
+    part(tiny, white, x, 0.805, 0.275, 0.12, 0.12, 0.052);
   };
   const sweptHair = () => {
-    part(ball, hair, 0, 2.01, -0.09, 1.09, 0.655, 0.97);
-    for (const s of sides) part(ball, hair, s * 0.423, 1.921, -0.02, 0.21, 0.48, 0.66);
-    part(lib.curl, hair, -0.08, 2.122, 0.242, 0.89, 0.364, 0.516, 0, 0, 0.22);
-    part(ball, hair, 0.32, 2.067, 0.174, 0.354, 0.31, 0.47, 0, 0, -0.6);
+    part(round, hair, 0, 2.01, -0.09, 1.09, 0.655, 0.97);
+    for (const s of sides) part(round, hair, s * 0.423, 1.921, -0.02, 0.21, 0.48, 0.66);
+    part(def.isBoss ? lib.curl : round, hair, -0.08, 2.122, 0.242, 0.89, 0.364, 0.516, 0, 0, 0.22);
+    part(round, hair, 0.32, 2.067, 0.174, 0.354, 0.31, 0.47, 0, 0, -0.6);
   };
   const jacket = (color: number, tie?: number) => {
     part(box, white, 0, 1.027, 0.309, 0.257, 0.575, 0.05);
@@ -79,53 +84,53 @@ export function buildEnemyBody(def: EnemyArchetypeDefinition, lib: SharedAssetLi
   part(lib.softBox, id === "zkug" ? 0xb31f30 : navy, 0, 0.522, 0, 0.715, 0.297, 0.566);
   for (const s of sides) {
     const x = armX * s;
-    part(ball, shirt, x, 1.109, 0, 0.37, 0.551, 0.48, 0, 0, 0.18 * s);
+    part(round, shirt, x, 1.109, 0, 0.37, 0.551, 0.48, 0, 0, 0.18 * s);
     const short = id === "zkug" || id === "morango";
     part(tube, short ? skin : shirt, x, 0.937, keys ? 0.246 : 0.079, 0.292,
       keys ? 0.615 : 0.399, 0.3, keys ? -1.43 : -0.342);
-    part(ball, id === "marcao" ? navy : skin, x, keys ? 0.952 : 0.649, keys ? 0.57 : 0.195, 0.295, 0.318, 0.3);
+    part(round, id === "marcao" ? navy : skin, x, keys ? 0.952 : 0.649, keys ? 0.57 : 0.195, 0.295, 0.318, 0.3);
   }
 
-  part(lib.curl, monkey ? 0x694333 : skin, 0, 1.785, 0, 1.04, 0.995, 0.95);
+  part(headGeo, monkey ? 0x694333 : skin, 0, 1.785, 0, 1.04, 0.995, 0.95);
   for (const s of sides) {
-    part(ball, skin, s * 0.49, 1.709, 0, monkey ? 0.339 : 0.183, monkey ? 0.406 : 0.235, 0.207);
+    part(round, skin, s * 0.49, 1.709, 0, monkey ? 0.339 : 0.183, monkey ? 0.406 : 0.235, 0.207);
     if (monkey) {
-      part(ball, 0x563128, s * 0.556, 1.722, 0.073, 0.185, 0.24, 0.11);
-      part(lib.softBox, 0x131321, s * 0.23, 1.846, 0.416, 0.443, 0.312, 0.143, 0, s * 0.305, s * 0.1);
+      part(tiny, 0x563128, s * 0.556, 1.722, 0.073, 0.185, 0.24, 0.11);
+      part(def.isBoss ? lib.softBox : box, 0x131321, s * 0.23, 1.846, 0.416, 0.443, 0.312, 0.143, 0, s * 0.305, s * 0.1);
       part(box, 0x63708a, s * 0.24, 1.895, 0.503, 0.16, 0.039, 0.02, 0, s * 0.305, 0.23);
       continue;
     }
     if (general && s < 0) continue;
     const iris = id === "zkug" ? 0xfcbf19 : general || id === "shady" ? 0x3899ca : 0x382124;
-    part(ball, white, s * 0.189, 1.758, 0.431, 0.193, 0.224, 0.077);
-    part(ball, iris, s * 0.173, 1.759, 0.461, 0.147, 0.2, 0.067);
-    part(ball, ink, s * 0.17, 1.753, 0.49, 0.081, 0.132, 0.034);
-    part(gem, white, s * 0.17 - 0.024, 1.797, 0.511, 0.059, 0.063, 0.048);
-    part(ball, id === "shady" ? 0xa45d28 : ink, s * 0.194, 1.905, 0.421, 0.243, 0.061, 0.065,
+    part(tiny, white, s * 0.189, 1.758, 0.431, 0.193, 0.224, 0.077);
+    part(tiny, iris, s * 0.173, 1.759, 0.461, 0.147, 0.2, 0.067);
+    part(tiny, ink, s * 0.17, 1.753, 0.49, 0.081, 0.132, 0.034);
+    part(tiny, white, s * 0.17 - 0.024, 1.797, 0.511, 0.059, 0.063, 0.048);
+    part(tiny, id === "shady" ? 0xa45d28 : ink, s * 0.194, 1.905, 0.421, 0.243, 0.061, 0.065,
       0, s * 0.3, (id === "morango" ? -0.1 : 0.22) * s);
   }
-  part(ball, skin, 0, 1.662, 0.463, 0.103, 0.101, 0.093);
-  part(ball, id === "morango" ? 0xab3047 : 0x56232a, 0, 1.531, 0.411, 0.19, id === "morango" ? 0.072 : 0.037, 0.053);
+  part(tiny, skin, 0, 1.662, 0.463, 0.103, 0.101, 0.093);
+  part(tiny, id === "morango" ? 0xab3047 : 0x56232a, 0, 1.531, 0.411, 0.19, id === "morango" ? 0.072 : 0.037, 0.053);
 
   switch (id) {
     case "fubass":
       jacket(0x857e78, ink);
-      part(ball, 0xd09568, 0, 1.579, 0.404, 0.674, 0.473, 0.37);
+      part(round, 0xd09568, 0, 1.579, 0.404, 0.674, 0.473, 0.37);
       part(box, ink, 0, 1.874, 0.5, 0.144, 0.05, 0.071);
       for (const s of sides) {
-        part(ball, 0x482517, s * 0.079, 1.726, 0.532, 0.044, 0.067, 0.05);
-        part(ball, 0x62361f, s * 0.108, 1.592, 0.582, 0.264, 0.085, 0.04, 0, 0, -s * 0.12);
+        part(tiny, 0x482517, s * 0.079, 1.726, 0.532, 0.044, 0.067, 0.05);
+        part(tiny, 0x62361f, s * 0.108, 1.592, 0.582, 0.264, 0.085, 0.04, 0, 0, -s * 0.12);
       }
       part(tube, white, 0.313, 1.491, 0.66, 0.048, 0.346, 0.048, -0.51, 0, 0.84);
       part(tube, gold, 0.208, 1.57, 0.583, 0.053, 0.11, 0.053, -0.51, 0, 0.84);
       break;
     case "marcao":
       beard();
-      part(ball, ink, 0, 1.989, -0.092, 1.053, 0.628, 0.944);
-      part(ball, gold, 0, 2.073, 0, 1.164, 0.838, 1.115);
+      part(round, ink, 0, 1.989, -0.092, 1.053, 0.628, 0.944);
+      part(round, gold, 0, 2.073, 0, 1.164, 0.838, 1.115);
       part(tube, gold, 0, 2.035, 0.085, 1.275, 0.096, 1.306);
       for (const s of sides) {
-        part(ball, 0xffd938, 0.145 * s, 2.261, 0.003, 0.101, 0.485, 0.909);
+        part(tiny, 0xffd938, 0.145 * s, 2.261, 0.003, 0.101, 0.485, 0.909);
         part(box, 0xe7f966, 0.249 * s, 0.98, 0.334, 0.146, 0.739, 0.041);
         part(box, navy, 0.136 * s, 1.024, 0.371, 0.083, 0.69, 0.06, 0, 0, -0.41 * s);
       }
@@ -143,23 +148,24 @@ export function buildEnemyBody(def: EnemyArchetypeDefinition, lib: SharedAssetLi
       sweptHair();
       jacket(0x323241);
       part(box, white, 0.29, 1.109, 0.358, 0.138, 0.043, 0.044, 0, 0, 0.18);
-      part(ball, 0xe31a2a, 0.546, 1.734, 0.087, 0.156, 0.165, 0.123);
+      part(tiny, 0xe31a2a, 0.546, 1.734, 0.087, 0.156, 0.165, 0.123);
       part(box, ink, 0, 0.758, 0.634, 1.874, 0.202, 0.589, 0.16);
-      for (let k = 0; k < 17; k++) {
-        const x = (k - 8) * 0.093;
-        part(box, white, x, 0.877, 0.692, 0.086, 0.064, 0.335, 0.16);
-        if (![2, 6].includes(k % 7) && k < 16) part(box, ink, x + 0.045, 0.918, 0.75, 0.053, 0.059, 0.198, 0.16);
+      part(box, white, 0, 0.877, 0.692, 1.58, 0.064, 0.335, 0.16);
+      for (let k = 0; k < 16; k++) {
+        if (![2, 6].includes(k % 7)) {
+          part(box, ink, (k - 8) * 0.093 + 0.045, 0.918, 0.75, 0.053, 0.059, 0.198, 0.16);
+        }
       }
       part(box, 0x27d3f9, 0, 0.91, 0.441, 0.313, 0.038, 0.113);
       break;
     case "evangelion":
-      part(ball, shirt, 0, 0.869, 0.106, 1.345, 1.047, 1.003);
+      part(round, shirt, 0, 0.869, 0.106, 1.345, 1.047, 1.003);
       part(tube, ink, 0, 1.348, 0, 0.659, 0.135, 0.685);
-      part(ball, hair, 0, 1.885, -0.211, 1.091, 0.832, 0.69);
+      part(round, hair, 0, 1.885, -0.211, 1.091, 0.832, 0.69);
       watch(armX);
       break;
     case "zkug":
-      part(ball, ink, 0, 1.972, -0.13, 1.2, 0.826, 1.123);
+      part(round, ink, 0, 1.972, -0.13, 1.2, 0.826, 1.123);
       for (let i = -2; i <= 2; i++) {
         part(cone, ink, i * 0.167, 2.021, 0.432 - i * i * 0.029, 0.29, i % 2 ? 0.43 : 0.517, 0.26, 3.09, 0, i * 0.2 - 0.24);
       }

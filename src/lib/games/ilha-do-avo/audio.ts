@@ -16,6 +16,7 @@ export const SOUND_GROUPS = [
     { id: "redbull", name: "Red Boy" },
     { id: "powerup", name: "Bônus e melhorias" },
     { id: "levelup", name: "Subida de nível" },
+    { id: "revive", name: "Segunda chance" },
     { id: "gameover", name: "Fim de partida" },
   ] },
   { name: "Chefes", sounds: [
@@ -71,7 +72,23 @@ export class ProceduralAudio {
       this.cues = cues;
     } catch { /* O jogo também funciona sem armazenamento local. */ }
     if (new URLSearchParams(window.location.search).get("muted") === "1") this.muted = true;
+    if (typeof document !== "undefined") {
+      document.addEventListener("visibilitychange", this.handleVisibilityChange);
+    }
   }
+
+  private readonly handleVisibilityChange = (): void => {
+    if (!this.ctx) return;
+    if (document.hidden) {
+      this.menuScore?.setPlaying(false, 1, false);
+      this.score?.setPlaying(false, 1, false);
+      if (this.ctx.state === "running") {
+        void this.ctx.suspend().catch(() => { /* ignora erro ao suspender em segundo plano */ });
+      }
+    } else if (!this.muted && this.ctx.state !== "running") {
+      void this.ctx.resume().catch(() => { /* tenta de novo no próximo gesto */ });
+    }
+  };
 
   private save() {
     try {
@@ -157,7 +174,8 @@ export class ProceduralAudio {
       this.score = new IslandScore(ctx, this.musicGain, this.noise);
       this.menuScore = new IslandScore(ctx, this.musicGain, this.noise, true);
     }
-    if (this.ctx.state === "suspended") {
+    // No iOS Safari, retornar de bloqueio/ligação deixa o contexto em "interrupted" (não "suspended").
+    if (this.ctx.state !== "running") {
       void this.ctx.resume().catch(() => { /* tenta de novo no próximo gesto */ });
     }
   }
@@ -188,7 +206,7 @@ export class ProceduralAudio {
     const volume = this.getVolume(cue);
     if (volume === 0) return;
     const now = this.ctx.currentTime;
-    const priority = cue.startsWith("boss") || ["levelup", "gameover", "player_hit"].includes(cue);
+    const priority = cue.startsWith("boss") || ["levelup", "gameover", "player_hit", "revive"].includes(cue);
     const minInterval = cue === "hit" || cue === "kill" ? 0.103 : cue === "xp" ? 0.062 : 0.085;
     if (now - (this.lastCueTime.get(cue) ?? -1) < minInterval) return;
     if (this.activeVoices >= (priority ? this.maxVoices + 6 : this.maxVoices - 2)) return;
@@ -241,6 +259,21 @@ export class ProceduralAudio {
         break;
       case "esculacho":
         this.playTone(bus, 410 * jitter, 860, 0.16, "triangle", 0.084);
+        break;
+      case "brasao":
+        this.playTone(bus, 620 * jitter, 930, 0.17, "triangle", 0.09);
+        this.playTone(bus, 1240 * jitter, 880, 0.21, "sine", 0.06, 0.03);
+        this.playNoise(bus, 0.08, 0.06, 2600 * jitter);
+        break;
+      case "bot_live":
+        this.playTone(bus, 740 * jitter, 980, 0.09, "triangle", 0.075);
+        this.playTone(bus, 1180 * jitter, 1480, 0.11, "sine", 0.055, 0.045);
+        break;
+      case "revive":
+        this.playTone(bus, 261.63, 523.25, 0.34, "triangle", 0.24, 0);
+        this.playTone(bus, 523.25, 523.25, 0.14, "sine", 0.22, 0.05);
+        this.playTone(bus, 659.25, 659.25, 0.14, "sine", 0.22, 0.14);
+        this.playTone(bus, 783.99, 1046.5, 0.36, "sine", 0.28, 0.23);
         break;
       case "hit":
         this.playTone(bus, 175 * jitter, 66, 0.11, "sine", 0.23);
@@ -307,6 +340,10 @@ export class ProceduralAudio {
     }
   }
 
+  playRevive(): void {
+    this.play("revive");
+  }
+
   private playTone(
     bus: GainNode,
     startFreq: number,
@@ -371,6 +408,9 @@ export class ProceduralAudio {
   }
 
   dispose(): void {
+    if (typeof document !== "undefined") {
+      document.removeEventListener("visibilitychange", this.handleVisibilityChange);
+    }
     for (const bus of this.cueBuses.values()) bus.disconnect();
     this.cueBuses.clear();
     this.menuScore?.dispose();
@@ -382,6 +422,8 @@ export class ProceduralAudio {
       this.ctx.onstatechange = null;
       void this.ctx.close();
       this.ctx = null;
+      this.master = null;
+      this.musicGain = null;
       this.effectsGain = null;
     }
   }

@@ -1,4 +1,5 @@
-import { EVOLUTIONS, WEAPON_DEFINITIONS } from "@/lib/games/ilha-do-avo/content";
+import { EVOLUTIONS, SYNERGIES, WEAPON_DEFINITIONS } from "@/lib/games/ilha-do-avo/content";
+import { MUTATOR_BY_ID, sanitizeMutators } from "@/lib/games/ilha-do-avo/mutators";
 import type { WeaponId } from "@/lib/games/ilha-do-avo/types";
 import { cn } from "@/lib/utils";
 
@@ -6,6 +7,9 @@ interface RunAnalysisProps {
   stats?: {
     damageDealt: { id: string; amount: number }[];
     damageTaken: { source: string; amount: number }[];
+    synergiesTriggered?: readonly string[];
+    elitesDefeated?: number;
+    mutators?: readonly string[];
   } | null;
   /** Build da partida: armas evoluídas aparecem com o nome da evolução */
   loadout?: { weapons: { id: string; evolved: boolean }[] } | null;
@@ -64,25 +68,73 @@ export function RunAnalysis({ stats, loadout, tone = "card", className }: RunAna
   const evolved = new Set((loadout?.weapons ?? []).filter((w) => w.evolved).map((w) => w.id));
   const dealt = (stats?.damageDealt ?? []).filter((d) => d.amount > 0);
   const taken = (stats?.damageTaken ?? []).filter((d) => d.amount > 0);
-  if (dealt.length === 0 && taken.length === 0) return null;
+  const triggered = (stats?.synergiesTriggered ?? [])
+    .map((id) => SYNERGIES.find((s) => s.id === id))
+    .filter((s): s is (typeof SYNERGIES)[number] => Boolean(s));
+  const activeMutators = sanitizeMutators(stats?.mutators);
+  const elites = stats?.elitesDefeated ?? 0;
+  if (dealt.length === 0 && taken.length === 0 && triggered.length === 0 && activeMutators.length === 0 && elites === 0) return null;
+
+  const muted = tone === "dark" ? "text-zinc-400" : "text-muted-foreground";
 
   return (
-    <div className={cn("grid gap-4 sm:grid-cols-2", className)}>
-      {dealt.length > 0 && (
-        <Bars
-          title="Dano causado"
-          tone={tone}
-          barClass="bg-amber-400"
-          rows={dealt.map((d) => ({ label: skillName(d.id, evolved.has(d.id)), amount: d.amount }))}
-        />
+    <div className={cn("space-y-3", className)}>
+      {(dealt.length > 0 || taken.length > 0) && (
+        <div className="grid gap-4 sm:grid-cols-2">
+          {dealt.length > 0 && (
+            <Bars
+              title="Dano causado"
+              tone={tone}
+              barClass="bg-amber-400"
+              rows={dealt.map((d) => ({ label: skillName(d.id, evolved.has(d.id)), amount: d.amount }))}
+            />
+          )}
+          {taken.length > 0 && (
+            <Bars
+              title="Dano recebido"
+              tone={tone}
+              barClass="bg-rose-400"
+              rows={taken.map((d) => ({ label: d.source, amount: d.amount }))}
+            />
+          )}
+        </div>
       )}
-      {taken.length > 0 && (
-        <Bars
-          title="Dano recebido"
-          tone={tone}
-          barClass="bg-rose-400"
-          rows={taken.map((d) => ({ label: d.source, amount: d.amount }))}
-        />
+      {(triggered.length > 0 || activeMutators.length > 0 || elites > 0) && (
+        <div className={cn("flex flex-wrap items-center gap-1.5 border-t pt-2.5 text-[11px]", tone === "dark" ? "border-white/10" : "border-border")}>
+          {activeMutators.map((id) => {
+            const mod = MUTATOR_BY_ID[id];
+            return (
+              <span
+                key={id}
+                title={mod.detail}
+                className={cn(
+                  "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold",
+                  tone === "dark" ? "border-white/15 bg-white/5" : "border-border bg-muted/50"
+                )}
+                style={{ color: mod.color, borderColor: `${mod.color}66` }}
+              >
+                🔥 {mod.name}
+              </span>
+            );
+          })}
+          {triggered.map((syn) => (
+            <span
+              key={syn.id}
+              className={cn(
+                "inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold",
+                tone === "dark" ? "border-white/15 bg-white/5" : "border-border bg-muted/50"
+              )}
+              style={{ color: syn.color }}
+            >
+              ✦ {syn.name}
+            </span>
+          ))}
+          {elites > 0 && (
+            <span className={cn("ml-auto tabular-nums font-medium", muted)}>
+              Elites modificados: {elites}
+            </span>
+          )}
+        </div>
       )}
     </div>
   );

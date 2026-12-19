@@ -9,6 +9,7 @@ export interface BalanceRun {
   reached_map?: string | null;
   survival_seconds: number;
   difficulty?: string | null;
+  challenge_week?: string | null;
   verified?: boolean | null;
   flags?: string[] | null;
   loadout?: { weapons: { id: string; evolved: boolean }[] } | null;
@@ -41,7 +42,7 @@ export function computeGameBalance(rows: BalanceRun[]): GameBalance {
   }
 
   const campaign = rows.filter(
-    (row) => row.verified !== false && row.mode === "campaign" && row.start_map === MAP_IDS[0]
+    (row) => row.verified !== false && !row.challenge_week && row.mode === "campaign" && row.start_map === MAP_IDS[0]
   );
   const wins = campaign.filter((row) => row.outcome === "victory").length;
 

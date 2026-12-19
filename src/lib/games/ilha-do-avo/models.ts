@@ -3,7 +3,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { boltTexture } from "./boltArt";
 import { buildEnemyBody } from "./enemyArt";
 import type { Hero } from "./progression";
-import type { EnemyArchetypeDefinition, EnemyArchetypeId, PickupKind } from "./types";
+import type { EliteModifierId, EnemyArchetypeDefinition, EnemyArchetypeId, PickupKind } from "./types";
 
 export interface ObstacleCollider {
   readonly x: number;
@@ -22,6 +22,7 @@ export interface PlayerRig {
   readonly leftArm: THREE.Group;
   readonly rightArm: THREE.Group;
   readonly redBullAura: THREE.Mesh;
+  readonly nightmareTrim?: THREE.Object3D;
   readonly hitMaterials: THREE.MeshStandardMaterial[];
   /** Materiais que os visuais desbloqueáveis recolorem */
   readonly tintable: {
@@ -44,6 +45,8 @@ export interface EnemyRig {
   readonly rightLeg: THREE.Object3D;
   readonly flashTargets: FlashTarget[];
   readonly bossAura?: THREE.Mesh;
+  readonly bossGuard?: THREE.Mesh;
+  readonly eliteHalo?: THREE.Mesh;
 }
 
 // Facetas e contorno no mesmo mesh para manter um desenho por cristal.
@@ -122,6 +125,15 @@ export class SharedAssetLibrary {
   readonly glowTexture: THREE.CanvasTexture;
   readonly bossAuraCrimsonMat: THREE.MeshBasicMaterial;
   readonly bossAuraGoldMat: THREE.MeshBasicMaterial;
+  readonly bossGuardMat: THREE.MeshBasicMaterial;
+  readonly bossEnrageMat: THREE.MeshBasicMaterial;
+  readonly brasaoMat: THREE.MeshStandardMaterial;
+  readonly brasaoEvoMat: THREE.MeshStandardMaterial;
+  readonly brasaoHaloMat: THREE.MeshBasicMaterial;
+  readonly botBodyMat: THREE.MeshStandardMaterial;
+  readonly botEvoMat: THREE.MeshStandardMaterial;
+  readonly botAccentMat: THREE.MeshStandardMaterial;
+  readonly eliteModMats: Record<EliteModifierId, THREE.MeshBasicMaterial>;
   readonly crystalMat = this.trackMat(new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
   readonly xpSmall = crystalGeometry(0x183d83, 0xecffff, 0x5ceaff, 0x158bf1);
   readonly xpMedium = crystalGeometry(0x144e54, 0xe1ffed, 0x59ff95, 0x00bd86);
@@ -197,6 +209,86 @@ export class SharedAssetLibrary {
         depthWrite: false,
       })
     );
+    this.bossGuardMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0x38bdf8,
+        transparent: true,
+        opacity: 0.55,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.bossEnrageMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xff2244,
+        transparent: true,
+        opacity: 0.92,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.brasaoMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0xfbbf24,
+        emissive: 0xb45309,
+        emissiveIntensity: 0.45,
+        metalness: 0.55,
+        roughness: 0.25,
+      })
+    );
+    this.brasaoEvoMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x38bdf8,
+        emissive: 0xfbbf24,
+        emissiveIntensity: 0.55,
+        metalness: 0.65,
+        roughness: 0.2,
+      })
+    );
+    this.brasaoHaloMat = this.trackMat(
+      new THREE.MeshBasicMaterial({
+        color: 0xfde68a,
+        transparent: true,
+        opacity: 0.26,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      })
+    );
+    this.botBodyMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x34d399,
+        emissive: 0x059669,
+        emissiveIntensity: 0.5,
+        roughness: 0.3,
+      })
+    );
+    this.botEvoMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x2dd4bf,
+        emissive: 0x10b981,
+        emissiveIntensity: 0.72,
+        roughness: 0.2,
+      })
+    );
+    this.botAccentMat = this.trackMat(
+      new THREE.MeshStandardMaterial({
+        color: 0x064e3b,
+        emissive: 0x34d399,
+        emissiveIntensity: 0.35,
+        roughness: 0.4,
+      })
+    );
+    const makeEliteRing = (color: number, opacity = 0.72) =>
+      this.trackMat(new THREE.MeshBasicMaterial({
+        color, transparent: true, opacity, side: THREE.DoubleSide, depthWrite: false,
+      }));
+    this.eliteModMats = {
+      blindado: makeEliteRing(0xf59e0b),
+      frenetico: makeEliteRing(0xef4444),
+      vampirico: makeEliteRing(0xc026d3),
+      explosivo: makeEliteRing(0xfb923c),
+      escudo_aura: makeEliteRing(0x38bdf8, 0.52),
+    };
     this.redBullCanMat = this.trackMat(
       new THREE.MeshStandardMaterial({
         map: this.redBullTexture,
@@ -376,6 +468,8 @@ function createRedBullCanTexture(): THREE.CanvasTexture {
 export function createOvelheraRig(lib: SharedAssetLibrary, hero: Hero = "ovelhera"): PlayerRig {
   const rasta = hero === "ovelhera_rasta";
   const soberbo = hero === "ovelhera_raid";
+  const carioca = hero === "ovelhera_carioca";
+  const madrugada = hero === "ovelhera_madrugada";
   const root = new THREE.Group();
   const body = new THREE.Group();
   root.add(body);
@@ -431,7 +525,10 @@ export function createOvelheraRig(lib: SharedAssetLibrary, hero: Hero = "ovelher
     emissive: 0x000000,
     emissiveIntensity: 0,
   });
-  const strapMat = new THREE.MeshStandardMaterial({ color: rasta ? 0x249780 : 0x262934, roughness: 0.55 });
+  const strapMat = new THREE.MeshStandardMaterial({
+    color: rasta ? 0x249780 : carioca ? 0x0284c7 : madrugada ? 0x22d3ee : 0x262934,
+    roughness: 0.55,
+  });
   const shoeSoleMat = new THREE.MeshStandardMaterial({
     color: 0x101013,
     roughness: 0.88,
@@ -456,6 +553,30 @@ export function createOvelheraRig(lib: SharedAssetLibrary, hero: Hero = "ovelher
       mat.map = null;
       mat.bumpMap = null;
       mat.color.setHex(0x323b42);
+    }
+  }
+  if (carioca) {
+    for (const mat of [shirtFrontMat, shirtFabricMat]) {
+      mat.map = null;
+      mat.bumpMap = null;
+      mat.color.setHex(0xf8fafc);
+    }
+    for (const mat of [shortsFrontMat, shortsSideMat]) {
+      mat.map = null;
+      mat.bumpMap = null;
+      mat.color.setHex(0x0ea5e9);
+    }
+  }
+  if (madrugada) {
+    for (const mat of [shirtFrontMat, shirtFabricMat]) {
+      mat.map = null;
+      mat.bumpMap = null;
+      mat.color.setHex(0x1e1b4b);
+    }
+    for (const mat of [shortsFrontMat, shortsSideMat]) {
+      mat.map = null;
+      mat.bumpMap = null;
+      mat.color.setHex(0x312e81);
     }
   }
   if (rasta || soberbo) {
@@ -682,8 +803,114 @@ export function createOvelheraRig(lib: SharedAssetLibrary, hero: Hero = "ovelher
     hitMaterials.push(head.material);
   }
 
+  if (carioca) {
+    const lensMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, metalness: 0.7, roughness: 0.15 });
+    const goldTrimMat = new THREE.MeshStandardMaterial({
+      color: 0xfbbf24,
+      emissive: 0xb45309,
+      emissiveIntensity: 0.35,
+      metalness: 0.65,
+      roughness: 0.25,
+    });
+    for (const sx of [-1, 1]) {
+      const lens = new THREE.Mesh(lib.boxUnit, lensMat);
+      lens.scale.set(0.165, 0.105, 0.045);
+      lens.position.set(sx * 0.128, 0.015, 0.312);
+      headGroup.add(lens);
+
+      const temple = new THREE.Mesh(lib.boxUnit, goldTrimMat);
+      temple.scale.set(0.025, 0.028, 0.34);
+      temple.position.set(sx * 0.27, 0.02, 0.15);
+      headGroup.add(temple);
+    }
+    const bridge = new THREE.Mesh(lib.boxUnit, goldTrimMat);
+    bridge.scale.set(0.11, 0.026, 0.036);
+    bridge.position.set(0, 0.026, 0.315);
+    headGroup.add(bridge);
+
+    const chestCrest = new THREE.Mesh(lib.dodecahedron, goldTrimMat);
+    chestCrest.scale.set(0.26, 0.32, 0.1);
+    chestCrest.position.set(0.22, 1.44, 0.44);
+    body.add(chestCrest);
+  }
+
+  if (madrugada) {
+    const headsetDarkMat = new THREE.MeshStandardMaterial({ color: 0x0f172a, roughness: 0.35, metalness: 0.35 });
+    const neonCyanMat = new THREE.MeshStandardMaterial({
+      color: 0x22d3ee,
+      emissive: 0x06b6d4,
+      emissiveIntensity: 0.85,
+      roughness: 0.2,
+      metalness: 0.2,
+    });
+    const bandGeo = new THREE.TorusGeometry(0.42, 0.042, 8, 18, Math.PI);
+    const band = new THREE.Mesh(bandGeo, headsetDarkMat);
+    band.position.set(0, 0.06, 0.01);
+    headGroup.add(band);
+
+    const bandGlowGeo = new THREE.TorusGeometry(0.435, 0.018, 6, 18, Math.PI);
+    const bandGlow = new THREE.Mesh(bandGlowGeo, neonCyanMat);
+    bandGlow.position.set(0, 0.06, 0.01);
+    headGroup.add(bandGlow);
+
+    for (const sx of [-1, 1]) {
+      const cup = new THREE.Mesh(lib.cylinderUnit, headsetDarkMat);
+      cup.rotation.z = Math.PI / 2;
+      cup.scale.set(0.2, 0.095, 0.2);
+      cup.position.set(sx * 0.37, -0.02, 0.01);
+      headGroup.add(cup);
+
+      const ledRing = new THREE.Mesh(lib.torusUnit, neonCyanMat);
+      ledRing.rotation.y = Math.PI / 2;
+      ledRing.scale.setScalar(0.17);
+      ledRing.position.set(sx * 0.415, -0.02, 0.01);
+      headGroup.add(ledRing);
+    }
+
+    const mic = new THREE.Mesh(lib.boxUnit, neonCyanMat);
+    mic.scale.set(0.028, 0.028, 0.24);
+    mic.position.set(-0.31, -0.11, 0.16);
+    mic.rotation.y = 0.45;
+    headGroup.add(mic);
+  }
+
+  // Ornamento real do Manto do Pesadelo (skin de prestígio "pesadelo_real").
+  const nightmareTrim = new THREE.Group();
+  const royalGoldMat = new THREE.MeshStandardMaterial({
+    color: 0xfbbf24,
+    emissive: 0xd97706,
+    emissiveIntensity: 0.45,
+    metalness: 0.72,
+    roughness: 0.2,
+  });
+  const royalCrimsonMat = new THREE.MeshBasicMaterial({
+    color: 0x991b1b,
+    transparent: true,
+    opacity: 0.48,
+    side: THREE.DoubleSide,
+    depthWrite: false,
+  });
+  const royalRing = new THREE.Mesh(lib.ringUnit, royalCrimsonMat);
+  royalRing.rotation.x = -Math.PI / 2;
+  royalRing.position.y = 0.05;
+  royalRing.scale.setScalar(1.06);
+  nightmareTrim.add(royalRing);
+  const royalCollar = new THREE.Mesh(lib.torusUnit, royalGoldMat);
+  royalCollar.rotation.x = Math.PI / 2;
+  royalCollar.scale.set(0.56, 0.5, 0.36);
+  royalCollar.position.set(0, 1.75, 0.02);
+  nightmareTrim.add(royalCollar);
+  for (const sx of [-1, 1]) {
+    const pauldron = new THREE.Mesh(lib.dodecahedron, royalGoldMat);
+    pauldron.scale.set(0.32, 0.2, 0.34);
+    pauldron.position.set(sx * 0.62, 1.67, 0);
+    nightmareTrim.add(pauldron);
+  }
+  nightmareTrim.visible = false;
+  body.add(nightmareTrim);
+
   return {
-    root, body, leftLeg, rightLeg, leftArm, rightArm, redBullAura, hitMaterials,
+    root, body, leftLeg, rightLeg, leftArm, rightArm, redBullAura, nightmareTrim, hitMaterials,
     tintable: {
       shirt: [shirtFrontMat, shirtFabricMat].map(tintable),
       shorts: [shortsFrontMat, shortsSideMat].map(tintable),
@@ -837,7 +1064,7 @@ function addClassicHair(
 export function createEnemyRig(
   archetype: EnemyArchetypeDefinition,
   lib: SharedAssetLibrary,
-  options?: { isStageBoss?: boolean; isFinalBoss?: boolean; scaleOverride?: number }
+  options?: { isStageBoss?: boolean; isFinalBoss?: boolean; scaleOverride?: number; eliteMod?: EliteModifierId }
 ): EnemyRig {
   const root = new THREE.Group();
   const body = new THREE.Group();
@@ -855,6 +1082,8 @@ export function createEnemyRig(
   root.add(shadow);
 
   let bossAura: THREE.Mesh | undefined;
+  let bossGuard: THREE.Mesh | undefined;
+  let eliteHalo: THREE.Mesh | undefined;
 
   const leftLeg = new THREE.Mesh(lib.boxUnit, lib.boots);
   leftLeg.scale.set(0.26, 0.55, 0.36);
@@ -878,6 +1107,21 @@ export function createEnemyRig(
     bossAura.position.y = 0.06;
     bossAura.scale.setScalar(options?.isFinalBoss ? 2.2 : 1.75);
     root.add(bossAura);
+
+    bossGuard = new THREE.Mesh(lib.ringUnit, lib.bossGuardMat);
+    bossGuard.rotation.x = -Math.PI / 2;
+    bossGuard.position.y = 0.14;
+    bossGuard.scale.setScalar(options?.isFinalBoss ? 2.65 : 2.15);
+    bossGuard.visible = false;
+    root.add(bossGuard);
+  }
+
+  if (options?.eliteMod && !isBoss) {
+    eliteHalo = new THREE.Mesh(lib.ringUnit, lib.eliteModMats[options.eliteMod]);
+    eliteHalo.rotation.x = -Math.PI / 2;
+    eliteHalo.position.y = 0.08;
+    eliteHalo.scale.setScalar(options.eliteMod === "escudo_aura" ? 5.5 : archetype.radius * 2.1);
+    root.add(eliteHalo);
   }
 
   body.scale.setScalar(finalScale);
@@ -889,6 +1133,8 @@ export function createEnemyRig(
     rightLeg,
     flashTargets,
     bossAura,
+    bossGuard,
+    eliteHalo,
   };
 }
 

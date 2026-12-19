@@ -5,7 +5,7 @@ import { z } from "zod";
 import { getSupabaseAdmin } from "@/lib/supabase/admin";
 import { RULES_VERSION, SAVE_VERSION, type SavedRun } from "@/lib/games/ilha-do-avo/types";
 
-import { isFinishedRun, isPlayableSave } from "@/lib/games/ilha-do-avo/savedRun";
+import { isFinishedRun, isPlayableSave, newerSave } from "@/lib/games/ilha-do-avo/savedRun";
 
 const SLUG = z.string().regex(/^[a-z0-9-]{1,80}$/);
 /** Um save cheio (mapa lotado de inimigos e gemas) fica em torno de 60 KB. */
@@ -90,14 +90,54 @@ export async function uploadGameRun(gameSlug: string, save: SavedRun): Promise<{
 
   try {
     const supabase = getSupabaseAdmin();
-    const { data: existing } = await supabase
-      .from("game_saves")
-      .select("client_saved_at")
-      .eq("user_id", userId)
-      .eq("game_slug", gameSlug)
-      .maybeSingle();
-    if (existing && Number(existing.client_saved_at) > envelope.data.savedAt) {
+    const [{ data: existing, error: existingError }, { data: runScores, error: scoresError }] = await Promise.all([
+      supabase
+        .from("game_saves")
+        .select("save, client_saved_at")
+        .eq("user_id", userId)
+        .eq("game_slug", gameSlug)
+        .maybeSingle(),
+      supabase
+        .from("game_scores")
+        .select("run_id, mode, outcome")
+        .eq("user_id", userId)
+        .eq("game_slug", gameSlug)
+        .eq("run_id", envelope.data.runId),
+    ]);
+    if (existingError || scoresError) {
+      console.error("[gameSaveActions] Erro ao conferir save:", existingError ?? scoresError);
+      return { success: false };
+    }
+    // Nunca ressuscita na nuvem uma partida que já foi encerrada no histórico
+    if (isFinishedRun(envelope.data, runScores ?? [])) {
       return { success: true };
+    }
+
+    if (existing) {
+      const existingSave =
+        SaveEnvelope.safeParse(existing.save).success && isPlayableSave(existing.save)
+          ? existing.save
+          : null;
+      if (existingSave) {
+        let existingFinished = false;
+        if (existingSave.runId === envelope.data.runId) {
+          existingFinished = isFinishedRun(existingSave, runScores ?? []);
+        } else {
+          const { data: prevScores, error: prevScoresError } = await supabase
+            .from("game_scores")
+            .select("run_id, mode, outcome")
+            .eq("user_id", userId)
+            .eq("game_slug", gameSlug)
+            .eq("run_id", existingSave.runId);
+          if (prevScoresError) return { success: false };
+          existingFinished = isFinishedRun(existingSave, prevScores ?? []);
+        }
+        if (!existingFinished && newerSave(save, existingSave) === existingSave) {
+          return { success: true };
+        }
+      } else if (Number(existing.client_saved_at) > envelope.data.savedAt) {
+        return { success: true };
+      }
     }
 
     const { error } = await supabase.from("game_saves").upsert(

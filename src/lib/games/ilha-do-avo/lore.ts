@@ -71,7 +71,7 @@ export const FIELD_GUIDE: Record<EnemyArchetypeId, string> = {
   lucas_podolski: "Amigo de infância e fundador do Muro. O general de Fabriciano convoca reforços e lança tijolos.",
   shady: "O amigo carioca perde a cabeça no Rio. Desvie do chute marcado e da chuva de estrelas azuis.",
   surskity: "Em Curitiba, o streamer transforma a humilhação em conteúdo. Mantenha distância quando ele acelerar.",
-  morango: "No acerto de contas em São Luís, a Morango espalha foguinhos e alterna os golpes especiais dos quatro chefes anteriores.",
+  morango: "No acerto de contas em São Luís, a Morango ferve a Caranguejada, espalha foguinhos e alterna os golpes especiais dos quatro chefes anteriores.",
 };
 
 export function stageIntro(mapId: MapId) {

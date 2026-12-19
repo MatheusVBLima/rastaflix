@@ -3,6 +3,14 @@ import type { BuiltMapScene } from "./maps";
 import type { SharedAssetLibrary } from "./models";
 import { createSquare } from "./pavement";
 
+// Scratch reutilizáveis para evitar centenas de alocações temporárias ao montar mapas e inimigos.
+const tmpMatrix = new THREE.Matrix4();
+const tmpEuler = new THREE.Euler();
+const tmpScale = new THREE.Vector3();
+const tmpNormalMat = new THREE.Matrix3();
+const tmpVec = new THREE.Vector3();
+const tmpColor = new THREE.Color();
+
 // Junta peças de cor sólida num único desenho, com uma cor por vértice.
 export class PaintedMesh {
   private positions: number[] = [];
@@ -12,20 +20,20 @@ export class PaintedMesh {
 
   part(shape: THREE.BufferGeometry, color: number, x: number, y: number, z: number,
     w: number, h: number, d: number, pitch = 0, yaw = 0, roll = 0) {
-    const matrix = new THREE.Matrix4().makeRotationFromEuler(new THREE.Euler(pitch, yaw, roll, "YXZ"));
-    matrix.scale(new THREE.Vector3(w, h, d)).setPosition(x, y, z);
-    const normals = new THREE.Matrix3().getNormalMatrix(matrix);
+    tmpEuler.set(pitch, yaw, roll, "YXZ");
+    tmpMatrix.makeRotationFromEuler(tmpEuler);
+    tmpMatrix.scale(tmpScale.set(w, h, d)).setPosition(x, y, z);
+    tmpNormalMat.getNormalMatrix(tmpMatrix);
     const base = this.positions.length / 3;
-    const v = new THREE.Vector3();
-    const tint = new THREE.Color(color);
+    tmpColor.setHex(color);
     const pos = shape.getAttribute("position");
     const normal = shape.getAttribute("normal");
     for (let i = 0; i < pos.count; i++) {
-      v.fromBufferAttribute(pos, i).applyMatrix4(matrix);
-      this.positions.push(v.x, v.y, v.z);
-      v.fromBufferAttribute(normal, i).applyNormalMatrix(normals);
-      this.normals.push(v.x, v.y, v.z);
-      this.colors.push(tint.r, tint.g, tint.b);
+      tmpVec.fromBufferAttribute(pos, i).applyMatrix4(tmpMatrix);
+      this.positions.push(tmpVec.x, tmpVec.y, tmpVec.z);
+      tmpVec.fromBufferAttribute(normal, i).applyNormalMatrix(tmpNormalMat);
+      this.normals.push(tmpVec.x, tmpVec.y, tmpVec.z);
+      this.colors.push(tmpColor.r, tmpColor.g, tmpColor.b);
     }
     for (let i = 0; i < (shape.index?.count ?? pos.count); i++) {
       this.indices.push(base + (shape.index ? shape.index.getX(i) : i));
@@ -109,10 +117,15 @@ function parasol(lib: SharedAssetLibrary) {
 
 // Recorta somente a parte alta do cenário que ficaria entre a câmera e o herói.
 // A posição de câmera no menu fica abaixo do limiar, mantendo a vista panorâmica.
+// Pisos planos (max.y <= 1.45) são ignorados para preservar Early-Z em GPUs mobile.
 export function keepArenaVisible(group: THREE.Group) {
+  group.updateMatrixWorld(true);
+  const bounds = new THREE.Box3();
   const materials = new Set<THREE.Material>();
   group.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
+    bounds.setFromObject(obj);
+    if (bounds.max.y <= 1.45) return;
     const list = Array.isArray(obj.material) ? obj.material : [obj.material];
     for (const mat of list) materials.add(mat);
   });
@@ -126,9 +139,9 @@ export function keepArenaVisible(group: THREE.Group) {
       shader.fragmentShader = "varying vec3 vArena;\n" + shader.fragmentShader.replace(
         "void main() {",
         `void main() {
-          if (cameraPosition.y > 14. && vArena.z > 1.45) {
-            float mask = smoothstep(2.8, 5.3, length(vArena.xy));
-            float stipple = mod(gl_FragCoord.x + 2. * gl_FragCoord.y, 4.) * .25;
+          if (cameraPosition.y > 14. && vArena.z > 1.45 && vArena.y < vArena.z * viewMatrix[1][1]) {
+            float mask = smoothstep(2.6, 4.6, length(vArena.xy));
+            float stipple = (mod(floor(gl_FragCoord.x) + 2. * floor(gl_FragCoord.y), 4.) + .5) * .25;
             if (mask < stipple) discard;
           }`
       );

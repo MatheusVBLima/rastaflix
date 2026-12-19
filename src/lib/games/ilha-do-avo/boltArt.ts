@@ -24,15 +24,15 @@ export function boltTexture(id: EnemyArchetypeId) {
       for (const x of [-46, -12, 22]) c.fillRect(x, -21, 24, 19);
       break;
     case "shady":
-      for (let i = 0; i < 12; i++) {
-        const a = i * Math.PI / 6;
-        const r = i % 2 ? 33 : 59;
-        c.lineTo(Math.sin(a) * r, Math.cos(a) * r);
+      for (let i = 0; i < 10; i++) {
+        const a = (i * Math.PI) / 5 - Math.PI / 2;
+        const r = i % 2 ? 27 : 59;
+        c.lineTo(Math.cos(a) * r, Math.sin(a) * r);
       }
       c.closePath();
       paint("#2382fb");
-      c.strokeStyle = "#e2fcff";
-      c.lineWidth = 4;
+      c.strokeStyle = "#fde047";
+      c.lineWidth = 5;
       c.stroke();
       break;
     case "surskity":

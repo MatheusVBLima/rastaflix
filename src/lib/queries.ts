@@ -950,6 +950,7 @@ export async function fetchUserBestScore(
       )
       .eq("game_slug", gameSlug)
       .eq("user_id", userId)
+      .eq("verified", true)
       .order("score", { ascending: false })
       .limit(1)
       .maybeSingle();
